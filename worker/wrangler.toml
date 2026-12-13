@@ -1,0 +1,31 @@
+# Cloudflare Worker for the Zemba Gazebo CBE receipt verifier.
+# See ../RECEIPTS.md for the one-time setup.
+name = "zemba-receipts"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Who a receipt must be paid to. Name is compared case-insensitively, ignoring
+# punctuation; account is compared on the digits CBE shows (e.g. 1****6348).
+RECEIVER_NAME = "Zemba Gazebo Plc"
+RECEIVER_ACCOUNT_LAST4 = "6348"
+# A receipt older than this (from bank payment time to scan) is rejected.
+MAX_AGE_MINUTES = "5"
+# Allowed bank-clock drift into the future, in minutes.
+MAX_FUTURE_MINUTES = "2"
+# Fix if links.et reports CBE times shifted (e.g. "-180" if local time is labelled UTC).
+PAYMENT_TIME_SHIFT_MINUTES = "0"
+# Business day starts at this hour, Addis Ababa time (0 = midnight).
+BUSINESS_DAY_START_HOUR = "0"
+# Origins allowed to call the API (comma-separated): the website serving /staff/.
+ALLOWED_ORIGINS = "https://elizura.github.io,http://localhost:8000"
+
+# Secrets (set with `npx wrangler secret put NAME`, never committed):
+#   LINKS_API_KEY    links.et key (vk_live_...)
+#   WAITER_PASSWORD  shared waiter login password
+#   SESSION_SECRET   any long random string, signs login sessions
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zemba-revenue"
+database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
