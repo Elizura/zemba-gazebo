@@ -33,4 +33,4 @@ ALLOWED_ORIGINS = "https://elizura.github.io,http://localhost:8000"
 [[d1_databases]]
 binding = "DB"
 database_name = "zemba-revenue"
-database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+database_id = "d3eaa9b6-705f-4e2e-98c1-0550eae92699"
