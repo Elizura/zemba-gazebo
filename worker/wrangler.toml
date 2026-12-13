@@ -4,6 +4,11 @@ name = "zemba-receipts"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# The Worker also serves the staff page, so it works at its own address
+# (https://zemba-receipts.<you>.workers.dev) without any other hosting.
+[assets]
+directory = "../staff"
+
 [vars]
 # Who a receipt must be paid to. Name is compared case-insensitively, ignoring
 # punctuation; account is compared on the digits CBE shows (e.g. 1****6348).

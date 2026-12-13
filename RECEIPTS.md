@@ -1,6 +1,6 @@
 # CBE receipt verifier (test version)
 
-Waiters open **`/staff/`** on the website, log in with the shared waiter password, type the table and bill, and scan the QR code on the customer's CBE receipt. A Cloudflare Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
+Waiters open the staff page (served by the Worker, or at `/staff/` on the website), log in with the shared waiter password, type the table and bill, and scan the QR code on the customer's CBE receipt. A Cloudflare Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
 
 1. The status is COMPLETED (CBE only; other banks are refused).
 2. It was paid to **Zemba Gazebo Plc**, account ending **6348**.
@@ -37,7 +37,9 @@ npx wrangler secret put SESSION_SECRET   # any long random string
 npm run deploy                           # prints https://zemba-receipts.<you>.workers.dev
 ```
 
-Then put that address in `staff/config.js`, and make sure the website's origin (for example `https://elizura.github.io`) is in `ALLOWED_ORIGINS` in `wrangler.toml`. Redeploy after changing `wrangler.toml`.
+Open the address `npm run deploy` printed: the Worker serves the staff page itself, so that's the waiters' page. Bookmark it or add it to the phone's home screen.
+
+To serve the page from GitHub Pages at `/staff/` instead, put the Worker address in `staff/config.js` and add the Pages origin to `ALLOWED_ORIGINS` in `wrangler.toml`, then redeploy.
 
 ## Settings (`worker/wrangler.toml`)
 

@@ -1,2 +1,5 @@
-// Address of the Cloudflare Worker (see RECEIPTS.md). Set this after `wrangler deploy`.
-window.ZEMBA_API = 'https://zemba-receipts.REPLACE-ME.workers.dev';
+// Where the staff page finds the API.
+// Served by the Worker itself (workers.dev or a custom domain): same address, leave ''.
+// Served from GitHub Pages: put the Worker address here and add the Pages origin to
+// ALLOWED_ORIGINS in worker/wrangler.toml.
+window.ZEMBA_API = location.hostname.endsWith('github.io') ? 'https://zemba-receipts.REPLACE-ME.workers.dev' : '';
