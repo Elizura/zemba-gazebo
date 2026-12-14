@@ -36,11 +36,10 @@ async function summary(env, range) {
   const db = env.DB;
   const where = 'WHERE business_day BETWEEN ? AND ?';
   const b = [range.from, range.to];
-  const [totals, byDay, byTable, byHour, byReason, byMethod] = await Promise.all([
+  const [totals, byDay, byTable, byReason, byMethod] = await Promise.all([
     db.prepare(`SELECT ${VERIFIED_SUMS} FROM payments ${where}`).bind(...b).first(),
     db.prepare(`SELECT business_day AS day, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY business_day ORDER BY business_day`).bind(...b).all(),
     db.prepare(`SELECT table_no AS table_no, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY table_no ORDER BY total_cents DESC`).bind(...b).all(),
-    db.prepare(`SELECT CAST(strftime('%H', created_at, '+3 hours') AS INTEGER) AS hour, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY 1 ORDER BY 1`).bind(...b).all(),
     db.prepare(`SELECT reason_code AS code, COUNT(*) AS count FROM payments ${where} AND status = 'rejected' GROUP BY reason_code ORDER BY count DESC`).bind(...b).all(),
     db.prepare(`SELECT method, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY method ORDER BY total_cents DESC`).bind(...b).all(),
   ]);
@@ -49,7 +48,6 @@ async function summary(env, range) {
     totals: { ...totals, verified: totals?.verified || 0, rejected: totals?.rejected || 0, duplicates: totals?.duplicates || 0, over_cents: totals?.over_cents || 0 },
     byDay: byDay.results,
     byTable: byTable.results,
-    byHour: byHour.results,
     byReason: byReason.results,
     byMethod: byMethod.results,
   };
