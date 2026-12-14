@@ -43,7 +43,6 @@ nav .brand{white-space:nowrap}
 .hero .txt{padding-bottom:clamp(32px,5vw,72px)}
 .hero .am{font-size:clamp(20px,2.4vw,28px);font-weight:700;margin-bottom:6px}
 .hero h1{font-size:clamp(64px,10vw,132px);line-height:.92;text-transform:uppercase}
-.hero .tagline{font-family:Anton,sans-serif;font-size:clamp(22px,2.6vw,30px);line-height:1.1;margin:18px 0 0;max-width:22ch}
 .hero .lede{font-size:clamp(17px,1.6vw,20px);margin:14px 0 26px;max-width:34ch;font-weight:500}
 .hero .cta{display:flex;flex-wrap:wrap;gap:10px}
 .hero .art{align-self:end;position:relative;width:min(100%,440px);justify-self:center}
@@ -194,7 +193,6 @@ footer svg{width:48px;height:48px}
   <div class="txt">
     <div class="am" lang="am">ዜምባ ጋዜቦ</div>
     <h1>Zemba<br>Gazebo</h1>
-    <p class="tagline">Where Italian flavors meet Habesha traditions</p>
     <p class="lede">A gazebo restaurant near Summit Fiyel Bet, Addis Ababa. Doro wot and firfir from one side of the menu, homemade lasagna and pizza from the other.</p>
     <div class="cta">
       <a class="btn" href="#menu">See the full menu</a>
@@ -214,7 +212,7 @@ footer svg{width:48px;height:48px}
 <section class="two band" aria-labelledby="two-h">
   <div class="wrap">
     <div class="head">
-      <h2 id="two-h">Two kitchens under one roof</h2>
+      <h2 id="two-h">Where Italian flavors meet Habesha traditions</h2>
       <p>The menu reads like two cookbooks sharing a table: traditional Ethiopian breakfasts and stews on one side, an Italian corner of pasta and pizza on the other. Here are a few from each.</p>
     </div>
     <div class="sides">
@@ -378,7 +376,7 @@ function draw(){
   const secs=M.filter(s=>s.g===cur);
   if(!secs.some(s=>s.s===sec))sec=secs[0].s;
   secEl.hidden=secs.length<2;
-  secEl.innerHTML=secs.map(s=>`<button type="button" aria-pressed="${s.s===sec}" data-s="${esc(s.s)}">${esc(s.s)}<i>${s.i.length}</i></button>`).join("");
+  secEl.innerHTML=secs.map(s=>`<button type="button" aria-pressed="${s.s===sec}" data-s="${esc(s.s)}">${esc(s.s)}</button>`).join("");
   const s=secs.find(x=>x.s===sec);
   list.innerHTML=`<div class="sec"><h3>${esc(s.s)}<i>${count(s.i.length)}</i></h3><div class="cols">${rowsHtml(s.i,"")}</div></div>`;
   const on=secEl.querySelector("[aria-pressed=true]");
