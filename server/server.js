@@ -147,7 +147,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.PORT || 8787);
   const siteDir = process.env.PUBLIC_SITE_DIR || null;
   const server = createServer(env, { siteDir });
-  server.requestTimeout = 90000;
+  server.requestTimeout = 150000; // photo reading can take up to ~85 s, plus a slow upload
   server.listen(port, process.env.HOST || '127.0.0.1', () => console.log(`zemba app listening on ${process.env.HOST || '127.0.0.1'}:${port}, db ${dbFile}`));
 
   // Same housekeeping as the Worker's daily cron, plus a dated copy of the database.
