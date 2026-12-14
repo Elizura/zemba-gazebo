@@ -3,7 +3,8 @@
 import { evaluate, toCents } from './checks.js';
 import { businessDay } from './time.js';
 import { HttpError, readJson, clientIp } from './http.js';
-import { hit } from './db.js';
+import { hit, audit } from './db.js';
+import { sha256hex } from './auth.js';
 
 const LINKS_BASE = 'https://links.et';
 const CBE_HOSTS = new Set(['mbreciept.cbe.com.et', 'apps.cbe.com.et', 'mb.cbe.com.et']);
@@ -40,41 +41,88 @@ export function cleanTable(value) {
   return /^[\p{L}\p{N}][\p{L}\p{N} #/-]{0,19}$/u.test(s) ? s : null;
 }
 
-class ServiceError extends Error {}
+/** links.et could not give an answer (as opposed to the bank saying no). `kind` says why. */
+class ServiceError extends Error {
+  constructor(kind, message, detail = '') {
+    super(message);
+    this.kind = kind;
+    this.detail = detail;
+  }
+}
 
-async function fetchJson(url, init, timeoutMs) {
+const FIRST_CALL_TIMEOUT_MS = 40000; // links.et holds the request up to waitMs while CBE answers
+const LINKS_WAIT_MS = 25000;
+const TOTAL_BUDGET_MS = 55000; // first call + polling, before telling the waiter to try again
+
+function log(fields) {
+  console.log(JSON.stringify({ evt: 'links', ...fields }));
+}
+
+async function fetchJson(url, init, timeoutMs, label) {
+  const t0 = Date.now();
   let res;
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
-    throw new ServiceError(e?.name === 'TimeoutError' ? 'CBE is slow to answer' : 'Could not reach the verification service');
+    const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+    log({ call: label, error: timedOut ? 'timeout' : 'network', cause: String(e?.cause?.code || e?.message || e).slice(0, 120), ms: Date.now() - t0 });
+    if (timedOut) throw new ServiceError('timeout', `The bank did not answer within ${Math.round(timeoutMs / 1000)} seconds`, label);
+    throw new ServiceError('network', 'Could not reach the verification service', String(e?.cause?.code || e?.message || ''));
   }
-  const data = await res.json().catch(() => ({ ok: false, error: `links.et HTTP ${res.status}` }));
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = { ok: false, error: `links.et HTTP ${res.status}` }; }
+  log({ call: label, status: res.status, ms: Date.now() - t0, ok: data?.ok, code: data?.code || data?.error?.code, processing: data?.processingStatus, upstream: data?.upstream ? { attempted: data.upstream.attempted, via: data.upstream.via, reason: data.upstream.reason } : undefined, cached: data?.cached || data?.upstream?.result?.cached });
   return { res, data };
 }
 
-async function linksCall(env, path, body) {
-  if (!env.LINKS_API_KEY) throw new ServiceError('verification key not set up (LINKS_API_KEY)');
-  const headers = { 'Content-Type': 'application/json', 'x-api-key': env.LINKS_API_KEY };
-  const first = await fetchJson(LINKS_BASE + path, { method: 'POST', headers, body: JSON.stringify({ ...body, waitMs: 25000 }) }, 30000);
+/**
+ * One verification through links.et. The Idempotency-Key makes a retry of the same
+ * receipt (the waiter's "Try again") return links.et's stored answer instead of
+ * starting over or counting twice.
+ */
+async function linksCall(env, path, body, idempotencyKey) {
+  if (!env.LINKS_API_KEY) throw new ServiceError('setup', 'Verification key is not set up (LINKS_API_KEY)');
+  const started = Date.now();
+  const headers = { 'Content-Type': 'application/json', 'x-api-key': env.LINKS_API_KEY, 'Idempotency-Key': idempotencyKey };
+  const init = { method: 'POST', headers, body: JSON.stringify({ ...body, waitMs: LINKS_WAIT_MS }) };
+  let first;
+  try {
+    first = await fetchJson(LINKS_BASE + path, init, FIRST_CALL_TIMEOUT_MS, path);
+  } catch (e) {
+    // A dropped connection is retried once; a timeout is not (the waiter already waited).
+    if (!(e instanceof ServiceError) || e.kind !== 'network') throw e;
+    await new Promise((r) => setTimeout(r, 1000));
+    first = await fetchJson(LINKS_BASE + path, init, FIRST_CALL_TIMEOUT_MS, path + ' (retry)');
+  }
   let data = first.data;
-  // Slow bank: links.et answers 202 and we poll until done (or give up).
-  const deadline = Date.now() + 20000;
-  while (first.res.status === 202 && data.statusUrl && data.processingStatus !== 'done' && Date.now() < deadline) {
+  // Slow bank: links.et answers 202 and we poll its status URL until done.
+  while (first.res.status === 202 && data.statusUrl && data.processingStatus !== 'done' && Date.now() - started < TOTAL_BUDGET_MS) {
     await new Promise((r) => setTimeout(r, 2000));
     const statusUrl = new URL(data.statusUrl, LINKS_BASE);
     if (statusUrl.origin !== LINKS_BASE) break; // never send our key anywhere else
-    const poll = await fetchJson(statusUrl, { headers: { 'x-api-key': env.LINKS_API_KEY } }, 10000);
+    let poll;
+    try {
+      poll = await fetchJson(statusUrl, { headers: { 'x-api-key': env.LINKS_API_KEY } }, 10000, 'poll');
+    } catch (e) {
+      if (e instanceof ServiceError && Date.now() - started < TOTAL_BUDGET_MS) continue;
+      throw e;
+    }
     data = poll.data || data;
     if (poll.res.status !== 202 && !['queued', 'running', 'processing'].includes(data.processingStatus)) break;
   }
   if (first.res.status === 202 && data.processingStatus && data.processingStatus !== 'done' && data.ok !== true) {
-    throw new ServiceError('CBE is slow to answer');
+    throw new ServiceError('processing', 'CBE is still processing this receipt', `${Math.round((Date.now() - started) / 1000)}s`);
   }
   return { httpStatus: first.res.status, data };
 }
 
 const SERVICE_ERRORS = new Set(['missing_key', 'invalid_key', 'revoked_key', 'rate_limited', 'quota_exceeded', 'image_cap_reached', 'ocr_daily_cap_reached', 'ai_not_configured']);
+
+/** Same waiter session + same receipt + same bill = same links.et request. */
+async function idemKey(session, input, billCents) {
+  return 'zemba-' + (await sha256hex(`${session.id}|${billCents}|${input}`)).slice(0, 40);
+}
 
 const insertSql = (cols) => `INSERT INTO payments (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`;
 
@@ -99,25 +147,29 @@ export async function handleVerify(request, env, cfg, session) {
     if (body.receiptUrl) {
       receiptUrl = cleanReceiptUrl(body.receiptUrl);
       if (!receiptUrl) throw new HttpError(400, 'That QR code is not a CBE receipt.');
-      call = await linksCall(env, '/api/verify', { url: receiptUrl, expect });
+      call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
     } else if (body.image) {
       const image = String(body.image).replace(/^data:image\/[a-z+.-]+;base64,/i, '');
       if (image.length > MAX_IMAGE_BASE64) throw new HttpError(413, 'Photo is too large.');
       if (!/^[A-Za-z0-9+/]+=*$/.test(image)) throw new HttpError(400, 'Photo could not be read.');
-      call = await linksCall(env, '/api/verify-image', { images: [{ imageBase64: image }], expect });
+      call = await linksCall(env, '/api/verify-image', { images: [{ imageBase64: image }], expect }, await idemKey(session, image, billCents));
       // A CBE app screen shows only the FT number (no QR, no Receipt ID): links.et can't look
       // that up alone, but with the restaurant's own account digits it can.
       const up = call.data?.upstream;
       const ref = String(call.data?.detected?.reference || '').toUpperCase().replace(/\s+/g, '');
       if (up && up.attempted === false && up.reason === 'provider_needs_full_url' && FT_REF.test(ref) && cfg.receiverAccountLast8) {
         receiptUrl = ftReceiptUrl(ref, cfg.receiverAccountLast8);
-        call = await linksCall(env, '/api/verify', { url: receiptUrl, expect });
+        call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
       }
     } else {
       throw new HttpError(400, 'Scan the receipt QR code or take a photo of the receipt screen.');
     }
   } catch (e) {
-    if (e instanceof ServiceError) throw new HttpError(503, `${e.message}. Try again in a moment.`, { serviceError: true });
+    if (e instanceof ServiceError) {
+      await audit(env.DB, { actor: `waiter:${session.waiter_name}`, action: 'verify_service_error', detail: `${e.kind}${e.detail ? ' ' + e.detail : ''}; table ${tableNo}`, ip: clientIp(request) });
+      const advice = e.kind === 'setup' ? 'Tell the manager.' : 'Tap Try again: the same receipt is safe to check again.';
+      throw new HttpError(503, `${e.message}. ${advice}`, { serviceError: true, kind: e.kind });
+    }
     throw e;
   }
 

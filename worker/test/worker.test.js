@@ -383,3 +383,34 @@ test('photo with nothing readable gives a clear reason', async () => {
   assert.equal(data.ok, false);
   assert.match(data.reasons[0].message, /Receipt ID/);
 });
+
+test('a dropped connection to links.et is retried once with the same idempotency key', async () => {
+  const c = await login();
+  let n = 0;
+  const keys = [];
+  globalThis.fetch = async (url, init) => {
+    keys.push(init.headers['Idempotency-Key']);
+    if (n++ === 0) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+    return new Response(JSON.stringify(receiptNow()), { status: 200 });
+  };
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '8', bill: '500' } })).json();
+  assert.equal(data.ok, true, JSON.stringify(data));
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+  assert.match(keys[0], /^zemba-[0-9a-f]{40}$/);
+});
+
+test('a timeout says so, is logged for the admin, and is not retried automatically', async () => {
+  const c = await login('yosef');
+  let n = 0;
+  globalThis.fetch = async () => { n++; const e = new Error('timed out'); e.name = 'TimeoutError'; throw e; };
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '8', bill: '500' } });
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.kind, 'timeout');
+  assert.match(body.error, /did not answer within 40 seconds/);
+  assert.equal(n, 1);
+  const a = env.DB.raw.prepare("SELECT actor, detail FROM audit_log WHERE action = 'verify_service_error'").get();
+  assert.equal(a.actor, 'waiter:Yosef');
+  assert.match(a.detail, /timeout/);
+});

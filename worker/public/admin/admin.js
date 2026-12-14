@@ -228,7 +228,7 @@
   };
 
   // ---- Activity ----
-  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password' };
+  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)' };
   async function loadActivity() {
     try {
       const { activity } = await api('/api/admin/activity');
