@@ -143,11 +143,9 @@
       $('tDup').textContent = n(t.duplicates);
       $('bMethod').innerHTML = table(s.byMethod || [], [{ h: 'Method', f: (x) => esc(METHODS[x.method] || x.method) }, ...money]);
       $('bDay').innerHTML = table(s.byDay, [{ h: 'Day', f: (x) => esc(x.day) }, ...money]);
-      $('bWaiter').innerHTML = table(s.byWaiter, [{ h: 'Waiter', f: (x) => esc(x.waiter) }, ...money]);
       $('bTable').innerHTML = table(s.byTable, [{ h: 'Table', f: (x) => esc(x.table_no) }, ...money]);
       $('bHour').innerHTML = table(s.byHour, [{ h: 'Hour', f: (x) => `${String(x.hour).padStart(2, '0')}:00` }, ...money]);
       $('bReason').innerHTML = table(s.byReason, [{ h: 'Reason', f: (x) => esc(REASONS[x.code] || x.code || 'Other') }, { h: 'Scans', r: 1, f: (x) => n(x.count) }]);
-      fillSelect($('fWaiter'), 'All waiters', s.byWaiter.map((x) => x.waiter));
       fillSelect($('fTable'), 'All tables', s.byTable.map((x) => x.table_no).filter(Boolean).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
     } catch (err) {
       $('tTotal').textContent = '–';
@@ -165,7 +163,6 @@
   function filterQs() {
     const p = new URLSearchParams({ from: $('from').value, to: $('to').value });
     if ($('fStatus').value) p.set('status', $('fStatus').value);
-    if ($('fWaiter').value) p.set('waiter', $('fWaiter').value);
     if ($('fTable').value) p.set('table', $('fTable').value);
     if ($('fQ').value.trim()) p.set('q', $('fQ').value.trim());
     return p;
@@ -184,16 +181,16 @@
       $('payRows').innerHTML = d.payments.length ? d.payments.map((x) => {
         let why = '';
         try { why = x.reasons ? JSON.parse(x.reasons).map((r) => r.message).join(' ') : ''; } catch { why = ''; }
-        return `<tr class="click ${x.status === 'verified' ? '' : 'rej'}" data-id="${x.id}"><td>${when(x.created_at)}</td><td>${badge(x)}${why ? `<span class="why">${esc(why)}</span>` : ''}</td><td>${esc(x.waiter_name || '–')}</td><td>${esc(x.table_no)}</td><td class="r">${etb(x.amount_cents)}</td><td>${esc(x.payer_name || '')}</td><td>${esc(x.reference || '')} <span class="muted">${esc(METHODS[x.method] || '')}</span></td></tr>`;
-      }).join('') : '<tr><td colspan="7" class="muted">No scans match.</td></tr>';
+        return `<tr class="click ${x.status === 'verified' ? '' : 'rej'}" data-id="${x.id}"><td>${when(x.created_at)}</td><td>${badge(x)}${why ? `<span class="why">${esc(why)}</span>` : ''}</td><td>${esc(x.table_no)}</td><td class="r">${etb(x.amount_cents)}</td><td>${esc(x.payer_name || '')}</td><td>${esc(x.reference || '')} <span class="muted">${esc(METHODS[x.method] || '')}</span></td></tr>`;
+      }).join('') : '<tr><td colspan="6" class="muted">No scans match.</td></tr>';
       $('pageInfo').textContent = total ? `${offset + 1}–${Math.min(offset + PAGE, total)} of ${n(total)}` : '';
       $('prev').hidden = offset === 0;
       $('next').hidden = offset + PAGE >= total;
     } catch (err) {
-      $('payRows').innerHTML = `<tr><td colspan="7" class="err">${esc(err.message)}</td></tr>`;
+      $('payRows').innerHTML = `<tr><td colspan="6" class="err">${esc(err.message)}</td></tr>`;
     }
   }
-  ['fStatus', 'fWaiter', 'fTable'].forEach((id) => { $(id).onchange = () => { offset = 0; loadPayments(); }; });
+  ['fStatus', 'fTable'].forEach((id) => { $(id).onchange = () => { offset = 0; loadPayments(); }; });
   let qTimer;
   $('fQ').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { offset = 0; loadPayments(); }, 300); };
   $('prev').onclick = () => { offset = Math.max(0, offset - PAGE); loadPayments(); };
@@ -213,7 +210,7 @@
       const extra = receipt ? Object.entries(receipt).filter(([, v]) => v != null && typeof v !== 'object').map(([k, v]) => row(esc(k), esc(v))).join('') : '';
       $('dTitle').textContent = `${p.status === 'verified' ? 'Verified' : 'Not accepted'} · Table ${p.table_no}`;
       $('dBody').innerHTML = `<dl class="kv">
-        ${row('Scanned', esc(when(p.created_at)))}${row('Waiter', esc(p.waiter_name))}${row('Table', esc(p.table_no))}
+        ${row('Scanned', esc(when(p.created_at)))}${row('Table', esc(p.table_no))}
         ${p.bill_cents == null ? '' : row('Bill', etb(p.bill_cents))}${row('Received', etb(p.amount_cents))}
         ${reasons.length ? row('Why not accepted', reasons.map((r) => esc(r.message)).join('<br>')) : ''}
         ${row('Method', esc(METHODS[p.method] || p.method))}${row('Reference', esc(p.reference))}${row('Payer', esc(p.payer_name))}${row('Payer account', esc(p.payer_account))}
@@ -239,7 +236,7 @@
   async function loadSessions() {
     try {
       const { sessions } = await api('/api/admin/sessions');
-      $('sessions').innerHTML = sessions.length ? sessions.map((s) => `<div class="sess"><div><b>${s.role === 'admin' ? 'Admin' : esc(s.waiter_name)}</b><small>Since ${when(s.created_at)} · last seen ${when(s.last_seen_at)} · ${esc(s.client_ip)}</small><small>${esc((s.user_agent || '').slice(0, 80))}</small></div><button class="link" data-revoke="${esc(s.id)}">Sign out</button></div>`).join('') : '<p class="muted">Nobody is signed in.</p>';
+      $('sessions').innerHTML = sessions.length ? sessions.map((s) => `<div class="sess"><div><b>${s.role === 'admin' ? 'Admin' : 'Waiter phone'}</b><small>Since ${when(s.created_at)} · last seen ${when(s.last_seen_at)} · ${esc(s.client_ip)}</small><small>${esc((s.user_agent || '').slice(0, 80))}</small></div><button class="link" data-revoke="${esc(s.id)}">Sign out</button></div>`).join('') : '<p class="muted">Nobody is signed in.</p>';
     } catch (err) { $('sessions').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   }
   $('sessions').onclick = async (e) => {
@@ -252,7 +249,7 @@
     } catch (err) { alert(err.message); }
   };
   $('revokeAll').onclick = async () => {
-    if (!confirm('Sign out every waiter phone now?')) return;
+    if (!confirm('Sign out the waiter account on every phone now?')) return;
     try { const r = await api('/api/admin/sessions/revoke', { method: 'POST', body: JSON.stringify({ all: 'waiter' }) }); loadSessions(); alert(`${r.revoked} waiter session(s) signed out.`); } catch (err) { alert(err.message); }
   };
   $('pwForm').onsubmit = async (e) => {
@@ -268,11 +265,11 @@
   };
 
   // ---- Activity ----
-  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)', receiver_changed: 'Changed receiving account', telebirr_changed: 'Changed Telebirr account', database_reset: 'Database reset' };
+  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiter phones', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)', receiver_changed: 'Changed receiving account', telebirr_changed: 'Changed Telebirr account', database_reset: 'Database reset' };
   async function loadActivity() {
     try {
       const { activity } = await api('/api/admin/activity');
-      $('actRows').innerHTML = activity.length ? activity.map((a) => `<tr><td>${when(a.created_at)}</td><td>${esc(a.actor.replace(/^waiter:/, ''))}${a.actor.startsWith('waiter:') ? ' <span class="muted">(waiter)</span>' : ''}</td><td>${esc(ACTIONS[a.action] || a.action)}</td><td>${esc(a.detail || '')}</td><td>${esc(a.client_ip || '')}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
+      $('actRows').innerHTML = activity.length ? activity.map((a) => `<tr><td>${when(a.created_at)}</td><td>${a.actor.startsWith('waiter:') ? 'Waiter' : esc(a.actor)}</td><td>${esc(ACTIONS[a.action] || a.action)}</td><td>${esc(a.detail || '')}</td><td>${esc(a.client_ip || '')}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>';
     } catch (err) { $('actRows').innerHTML = `<tr><td colspan="5" class="err">${esc(err.message)}</td></tr>`; }
   }
 

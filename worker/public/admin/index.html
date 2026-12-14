@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b4">
-<link rel="stylesheet" href="/admin/admin.css?v=b4">
+<link rel="stylesheet" href="/app.css?v=b5">
+<link rel="stylesheet" href="/admin/admin.css?v=b5">
 </head>
 <body class="admin">
 <main>
@@ -69,14 +69,13 @@
           <option value="rejected">Not accepted</option>
           <option value="duplicate">Duplicates</option>
         </select>
-        <select id="fWaiter" aria-label="Waiter"><option value="">All waiters</option></select>
         <select id="fTable" aria-label="Table"><option value="">All tables</option></select>
         <input id="fQ" type="search" placeholder="FT number, payer or note" maxlength="60" aria-label="Search">
         <button class="btn small" type="button" id="exportBtn">Download CSV</button>
       </div>
       <div class="tablewrap">
         <table class="grid">
-          <thead><tr><th>Time</th><th>Status</th><th>Waiter</th><th>Table</th><th class="r">Received</th><th>Payer</th><th>Reference</th></tr></thead>
+          <thead><tr><th>Time</th><th>Status</th><th>Table</th><th class="r">Received</th><th>Payer</th><th>Reference</th></tr></thead>
           <tbody id="payRows"></tbody>
         </table>
       </div>
@@ -87,7 +86,6 @@
       <div class="cols">
         <div><h2>By payment method</h2><div id="bMethod"></div></div>
         <div><h2>By day</h2><div id="bDay"></div></div>
-        <div><h2>By waiter</h2><div id="bWaiter"></div></div>
         <div><h2>By table</h2><div id="bTable"></div></div>
         <div><h2>By hour (Addis time)</h2><div id="bHour"></div></div>
         <div><h2>Why scans were not accepted</h2><div id="bReason"></div></div>
@@ -129,7 +127,7 @@
       <div class="cols">
         <div>
           <h2>Waiter password</h2>
-          <p class="muted">Changing it signs every waiter out. They log in again with the new one.</p>
+          <p class="muted">Changing it signs the waiter account out on every phone. Log in again with the new one.</p>
           <form id="pwForm" autocomplete="off">
             <label for="newPw">New waiter password</label>
             <input id="newPw" type="password" minlength="6" maxlength="100" autocomplete="new-password" required>
@@ -140,7 +138,7 @@
         <div>
           <h2>Signed-in devices</h2>
           <div id="sessions"></div>
-          <button class="btn ghost" type="button" id="revokeAll">Sign out all waiters</button>
+          <button class="btn ghost" type="button" id="revokeAll">Sign out all waiter phones</button>
         </div>
       </div>
     </section>
@@ -158,6 +156,6 @@
   <div id="dBody"></div>
 </dialog>
 
-<script src="/admin/admin.js?v=b4"></script>
+<script src="/admin/admin.js?v=b5"></script>
 </body>
 </html>

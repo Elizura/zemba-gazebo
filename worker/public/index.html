@@ -9,14 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b4">
+<link rel="stylesheet" href="/app.css?v=b5">
 </head>
 <body>
 <main>
   <header>
     <div class="logo">Z</div>
     <h1>Zemba payments</h1>
-    <span class="who" id="who"></span>
     <button class="link" id="logout" hidden>Log out</button>
   </header>
 
@@ -25,9 +24,6 @@
   <!-- Login -->
   <section id="loginView" class="card" hidden>
     <form id="loginForm">
-      <label for="name">Your name</label>
-      <input id="name" autocomplete="username" maxlength="40" required>
-      <div class="gap"></div>
       <label for="pw">Waiter password</label>
       <input id="pw" type="password" autocomplete="current-password" maxlength="200" required>
       <button class="btn" type="submit">Log in</button>
@@ -50,13 +46,13 @@
     </form>
 
     <div class="card list">
-      <h2>My payments today</h2>
+      <h2>Payments today</h2>
       <div class="muted" id="daySub"></div>
       <div id="payments"></div>
     </div>
   </section>
 </main>
-<script src="/jsQR.js?v=b4"></script>
-<script src="/staff.js?v=b4"></script>
+<script src="/jsQR.js?v=b5"></script>
+<script src="/staff.js?v=b5"></script>
 </body>
 </html>

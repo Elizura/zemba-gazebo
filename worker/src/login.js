@@ -11,12 +11,8 @@ const LOCKOUT = {
 
 export const WAITER_PASSWORD_SETTING = 'waiter_password_hash';
 
-/** "  abebe   kebede " -> "Abebe Kebede". Letters (any script), spaces, . ' - only. */
-export function cleanWaiterName(value) {
-  const s = String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
-  if (!/^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,39}$/u.test(s)) return null;
-  return s.replace(/(^|\s)(\p{Ll})/gu, (m, sp, ch) => sp + ch.toUpperCase());
-}
+/** There is one shared waiter account for now; every waiter login is recorded under this name. */
+export const WAITER_NAME = 'Waiter';
 
 async function passwordOk(env, role, password) {
   if (role === 'admin') {
@@ -41,11 +37,7 @@ export async function login(request, env, role) {
   }
 
   const password = typeof body.password === 'string' ? body.password : '';
-  let waiterName = null;
-  if (role === 'waiter') {
-    waiterName = cleanWaiterName(body.name);
-    if (!waiterName) throw new HttpError(400, 'Enter your name (letters only, 2 to 40 characters).');
-  }
+  const waiterName = role === 'waiter' ? WAITER_NAME : null;
 
   if (!password || password.length > 200 || !(await passwordOk(env, role, password))) {
     await hit(env.DB, key, windowSeconds);

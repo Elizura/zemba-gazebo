@@ -80,28 +80,21 @@ function receiptNow(over = {}) {
 const QR = 'https://mbreciept.cbe.com.et/v2-hfHCxOzP9p4aPbu7HcTw';
 
 
-test('waiter login: needs name and right password; API needs the session cookie', async () => {
-  assert.equal((await call('/api/login', { method: 'POST', body: { name: 'Abebe', password: 'nope' } })).status, 401);
-  assert.equal((await call('/api/login', { method: 'POST', body: { name: '', password: 'tibs123' } })).status, 400);
-  assert.equal((await call('/api/login', { method: 'POST', body: { name: '<script>', password: 'tibs123' } })).status, 400);
+test('waiter login: one shared account, password only; API needs the session cookie', async () => {
+  assert.equal((await call('/api/login', { method: 'POST', body: { password: 'nope' } })).status, 401);
   assert.equal((await call('/api/today')).status, 401);
-  const res = await call('/api/login', { method: 'POST', body: { name: '  abebe   kebede ', password: 'tibs123' } });
+  const res = await call('/api/login', { method: 'POST', body: { password: 'tibs123' } });
   const setCookie = res.headers.get('Set-Cookie');
   assert.match(setCookie, /^__Host-zemba_waiter=[\w-]{40,};/);
   assert.match(setCookie, /HttpOnly/);
   assert.match(setCookie, /Secure/);
   assert.match(setCookie, /SameSite=Strict/);
-  assert.equal((await res.json()).name, 'Abebe Kebede');
-  const me = await (await call('/api/me', { cookie: cookieOf(res) })).json();
-  assert.equal(me.name, 'Abebe Kebede');
+  assert.equal((await res.json()).name, 'Waiter');
+  // A name sent by an old phone is ignored.
+  assert.equal((await (await call('/api/login', { method: 'POST', body: { name: 'Abebe', password: 'tibs123' } })).json()).name, 'Waiter');
   // Only the hash of the token is stored.
   const token = cookieOf(res).split('=')[1];
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM sessions WHERE id = ?').get(token).n, 0);
-});
-
-test('Ethiopic names are accepted', async () => {
-  const res = await call('/api/login', { method: 'POST', body: { name: 'አበበ', password: 'tibs123' } });
-  assert.equal(res.status, 200);
 });
 
 test('waiter cookie does not open the admin API, and admin needs its own password', async () => {
@@ -143,7 +136,7 @@ test('POST from another origin, or without JSON, is refused', async () => {
   assert.equal(res.status, 415);
 });
 
-test('verified scan is recorded with the waiter, second scan of same receipt is a duplicate', async () => {
+test('verified scan is recorded, second scan of same receipt is a duplicate', async () => {
   const c = await login('abebe');
   linksResponses.push([200, receiptNow()]);
   let data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '7', bill: '600' } })).json();
@@ -159,7 +152,7 @@ test('verified scan is recorded with the waiter, second scan of same receipt is 
   assert.equal(data.payment.receipt_url, undefined, 'receipt link is not sent to the phone');
   const stored = env.DB.raw.prepare('SELECT receipt_url, receipt_json, waiter_name FROM payments WHERE reference = ?').get('FT26347TEST1');
   assert.equal(stored.receipt_url, QR);
-  assert.equal(stored.waiter_name, 'Abebe');
+  assert.equal(stored.waiter_name, 'Waiter');
   assert.equal(JSON.parse(stored.receipt_json).receiverName, 'Zemba Gazebo Plc');
 
   linksResponses.push([200, receiptNow()]);
@@ -175,13 +168,13 @@ test('verified scan is recorded with the waiter, second scan of same receipt is 
   assert.ok(today.payments.every((p) => p.receipt_url === undefined));
 });
 
-test('a waiter sees only their own scans', async () => {
-  const a = await login('abebe');
-  const b = await login('sara');
+test('every waiter phone sees all of today\'s scans (one shared account)', async () => {
+  const a = await login();
+  const b = await login();
   linksResponses.push([200, receiptNow()]);
-  await call('/api/verify', { method: 'POST', cookie: a, body: { receiptUrl: QR, table: '1', bill: '625' } });
-  const mine = await (await call('/api/today', { cookie: b })).json();
-  assert.equal(mine.payments.length, 0);
+  await call('/api/verify', { method: 'POST', cookie: a, body: { receiptUrl: QR, table: '1' } });
+  const seen = await (await call('/api/today', { cookie: b })).json();
+  assert.equal(seen.payments.length, 1);
 });
 
 test('admin sees totals, breakdowns, duplicates and the stored receipt link', async () => {
@@ -201,13 +194,13 @@ test('admin sees totals, breakdowns, duplicates and the stored receipt link', as
   assert.equal(s.totals.rejected, 1);
   assert.equal(s.totals.duplicates, 1);
   assert.equal(s.totals.over_cents, 2500);
-  assert.deepEqual(s.byWaiter.map((w) => [w.waiter, w.total_cents]), [['Abebe', 62500], ['Sara', 30000]]);
+  assert.equal(s.byWaiter, undefined);
   assert.equal(s.byTable.find((t) => t.table_no === '3').duplicates, 1);
   assert.deepEqual(s.byReason, [{ code: 'duplicate', count: 1 }]);
 
   const dups = await (await call('/api/admin/payments?status=duplicate', { cookie: admin })).json();
   assert.equal(dups.total, 1);
-  assert.equal(dups.payments[0].waiter_name, 'Sara');
+  assert.equal(dups.payments[0].table_no, '3');
 
   const list = await (await call('/api/admin/payments?q=TEST2', { cookie: admin })).json();
   assert.equal(list.total, 1);
@@ -384,7 +377,7 @@ test('a timeout says so, is logged for the admin, and is not retried automatical
   assert.match(body.error, /within 40 seconds/);
   assert.equal(n, 1);
   const a = env.DB.raw.prepare("SELECT actor, detail FROM audit_log WHERE action = 'verify_service_error'").get();
-  assert.equal(a.actor, 'waiter:Yosef');
+  assert.equal(a.actor, 'waiter:Waiter');
   assert.match(a.detail, /timeout/);
 });
 

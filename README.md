@@ -30,7 +30,7 @@ worker/
 
 ## How a payment is verified
 
-The waiter types only the table number, then scans the QR on the customer's CBE or Telebirr receipt. Telebirr is accepted once the admin enters the restaurant's Telebirr account name under **Settings**; its QR holds the transaction number, and the bill is checked against what the restaurant received after Telebirr's fee (`settledAmount`). Only the QR is accepted: if the customer shows the app's "Transaction detail" screen, the waiter asks them to tap **View receipt**, which shows the receipt with its QR. Verification starts by itself. The Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
+The waiter types only the table number, then scans the QR on the customer's CBE or Telebirr receipt. Telebirr is accepted once the admin enters the restaurant's Telebirr account name under **Settings**; its QR holds the transaction number, and the amount recorded is what the restaurant received after Telebirr's fee (`settledAmount`). Only the QR is accepted: if the customer shows the app's "Transaction detail" screen, the waiter asks them to tap **View receipt**, which shows the receipt with its QR. Verification starts by itself. The Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
 
 1. Status is COMPLETED, and it is a CBE receipt (other banks are refused).
 2. It was paid to **Zemba Gazebo Plc**, account ending **6348**.
@@ -38,11 +38,11 @@ The waiter types only the table number, then scans the QR on the customer's CBE 
 4. The bank payment time is at most **5 minutes** before the scan.
 5. The FT reference has not been accepted before (enforced by a unique index).
 
-Every scan is stored, accepted or not, with the waiter's name, the table, the reasons, the CBE receipt link and the full receipt data. Waiters see only their own scans for today and never the receipt link. The admin sees everything.
+Every scan is stored, accepted or not, with the table, the reasons, the CBE receipt link and the full receipt data. The waiter app shows today's scans but never the receipt link. The admin sees everything.
 
 ## Security
 
-- **Two separate logins.** Waiters share one password and type their name; the admin has its own password. A waiter session cannot open anything under the admin site.
+- **Two separate logins.** There is one shared waiter account (password only); the admin has its own password. A waiter session cannot open anything under the admin site.
 - **Sessions** are random tokens in `HttpOnly; Secure; SameSite=Strict` cookies. Only their SHA-256 is stored, so the admin can sign out any device and a database copy contains no usable sessions. Waiter sessions last 16 hours; admin sessions 12 hours, ending after 2 idle hours.
 - **Lockout:** 5 wrong admin passwords (10 for waiters) from one IP blocks that IP for 15 minutes. Every login, failure, sign-out, password change and CSV export goes in the activity log.
 - **Rate limits:** 20 scans a minute per phone, 3,000 a day overall, to protect the links.et quota.

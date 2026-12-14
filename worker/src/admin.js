@@ -36,10 +36,9 @@ async function summary(env, range) {
   const db = env.DB;
   const where = 'WHERE business_day BETWEEN ? AND ?';
   const b = [range.from, range.to];
-  const [totals, byDay, byWaiter, byTable, byHour, byReason, byMethod] = await Promise.all([
+  const [totals, byDay, byTable, byHour, byReason, byMethod] = await Promise.all([
     db.prepare(`SELECT ${VERIFIED_SUMS} FROM payments ${where}`).bind(...b).first(),
     db.prepare(`SELECT business_day AS day, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY business_day ORDER BY business_day`).bind(...b).all(),
-    db.prepare(`SELECT COALESCE(waiter_name, '(no name)') AS waiter, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY 1 ORDER BY total_cents DESC`).bind(...b).all(),
     db.prepare(`SELECT table_no AS table_no, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY table_no ORDER BY total_cents DESC`).bind(...b).all(),
     db.prepare(`SELECT CAST(strftime('%H', created_at, '+3 hours') AS INTEGER) AS hour, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY 1 ORDER BY 1`).bind(...b).all(),
     db.prepare(`SELECT reason_code AS code, COUNT(*) AS count FROM payments ${where} AND status = 'rejected' GROUP BY reason_code ORDER BY count DESC`).bind(...b).all(),
@@ -49,7 +48,6 @@ async function summary(env, range) {
     range,
     totals: { ...totals, verified: totals?.verified || 0, rejected: totals?.rejected || 0, duplicates: totals?.duplicates || 0, over_cents: totals?.over_cents || 0 },
     byDay: byDay.results,
-    byWaiter: byWaiter.results,
     byTable: byTable.results,
     byHour: byHour.results,
     byReason: byReason.results,
@@ -67,8 +65,6 @@ function paymentFilters(url, range) {
   if (status === 'duplicate') where.push("reason_code = 'duplicate'");
   const reason = url.searchParams.get('reason');
   if (reason && /^[a-z_]{1,30}$/.test(reason)) { where.push('reason_code = ?'); binds.push(reason); }
-  const waiter = url.searchParams.get('waiter');
-  if (waiter) { where.push(waiter === '(no name)' ? 'waiter_name IS NULL' : 'waiter_name = ?'); if (waiter !== '(no name)') binds.push(waiter.slice(0, 40)); }
   const table = url.searchParams.get('table');
   if (table) { where.push('table_no = ?'); binds.push(table.slice(0, 20)); }
   const q = (url.searchParams.get('q') || '').trim().slice(0, 60);
@@ -111,13 +107,13 @@ function csvCell(v) {
 async function exportCsv(env, url, range) {
   const { sql, binds } = paymentFilters(url, range);
   const { results } = await env.DB.prepare(`SELECT ${LIST_COLS} FROM payments ${sql} ORDER BY created_at`).bind(...binds).all();
-  const head = ['id', 'scanned_at_utc', 'business_day', 'method', 'status', 'reason', 'waiter', 'table', 'bill_etb', 'paid_etb', 'reference', 'payer', 'payer_account', 'receiver', 'receiver_account', 'paid_at_utc', 'receipt_url', 'note'];
+  const head = ['id', 'scanned_at_utc', 'business_day', 'method', 'status', 'reason', 'table', 'bill_etb', 'paid_etb', 'reference', 'payer', 'payer_account', 'receiver', 'receiver_account', 'paid_at_utc', 'receipt_url', 'note'];
   const etb = (c) => (c == null ? '' : (c / 100).toFixed(2));
   const lines = [head.join(',')];
   for (const p of results) {
     let reason = '';
     try { reason = p.reasons ? JSON.parse(p.reasons).map((r) => r.message).join(' ') : ''; } catch { reason = p.reason_code || ''; }
-    lines.push([p.id, p.created_at, p.business_day, p.method, p.status, reason, p.waiter_name, p.table_no, etb(p.bill_cents), etb(p.amount_cents), p.reference, p.payer_name, p.payer_account, p.receiver_name, p.receiver_account, p.paid_at, p.receipt_url, p.note].map(csvCell).join(','));
+    lines.push([p.id, p.created_at, p.business_day, p.method, p.status, reason, p.table_no, etb(p.bill_cents), etb(p.amount_cents), p.reference, p.payer_name, p.payer_account, p.receiver_name, p.receiver_account, p.paid_at, p.receipt_url, p.note].map(csvCell).join(','));
   }
   return new Response('﻿' + lines.join('\r\n') + '\r\n', {
     headers: {

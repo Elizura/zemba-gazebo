@@ -28,7 +28,6 @@
     $('loginView').hidden = !!me;
     $('appView').hidden = !me;
     $('logout').hidden = !me;
-    $('who').textContent = me ? me.name : '';
     if (!me) stopScan();
     else loadToday();
   }
@@ -38,13 +37,11 @@
     setMe(null);
   };
 
-  $('name').value = localStorage.getItem('zembaWaiterName') || '';
   $('loginForm').onsubmit = async (e) => {
     e.preventDefault();
     $('loginErr').textContent = '';
     try {
-      const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ name: $('name').value, password: $('pw').value }) });
-      localStorage.setItem('zembaWaiterName', data.name); // the name only, never the password
+      const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
       $('pw').value = '';
       setMe({ name: data.name });
       fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((m) => { $('testBanner').hidden = !m.timeLimitOff; }).catch(() => {});
@@ -154,7 +151,7 @@
     }
   }
 
-  // ---- My payments today ----
+  // ---- Payments today (one shared waiter account) ----
   async function loadToday() {
     try {
       const d = await api('/api/today');

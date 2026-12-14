@@ -63,12 +63,12 @@ test('admin host serves the admin page at /', async () => {
 });
 
 test('login sets a secure cookie and the session works', async () => {
-  const res = await post('/api/login', { name: 'Abebe', password: 'tibs123' });
+  const res = await post('/api/login', { password: 'tibs123' });
   assert.equal(res.status, 200);
   const cookie = res.headers['set-cookie'][0];
   assert.match(cookie, /^__Host-zemba_waiter=.*HttpOnly; Secure; SameSite=Strict/);
   const me = await raw('/api/me', { headers: { Cookie: cookie.split(';')[0] } });
-  assert.equal(me.json().name, 'Abebe');
+  assert.equal(me.json().name, 'Waiter');
 });
 
 test('lockout uses the client IP Caddy reports', async () => {

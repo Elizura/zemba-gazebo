@@ -20,8 +20,8 @@ export { cleanReceiptUrl };
 async function todayForWaiter(env, cfg, session) {
   const day = businessDay(new Date(), cfg.dayStartHour);
   const { results } = await env.DB.prepare(
-    'SELECT created_at, status, reasons, table_no, bill_cents, amount_cents, reference, payer_name, paid_at FROM payments WHERE business_day = ? AND waiter_name IS ? ORDER BY created_at DESC LIMIT 200',
-  ).bind(day, session.waiter_name).all();
+    'SELECT created_at, status, reasons, table_no, bill_cents, amount_cents, reference, payer_name, paid_at FROM payments WHERE business_day = ? ORDER BY created_at DESC LIMIT 200',
+  ).bind(day).all();
   const verified = results.filter((p) => p.status === 'verified');
   return {
     day,
