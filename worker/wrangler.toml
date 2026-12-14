@@ -1,0 +1,52 @@
+# Zemba Gazebo staff app: waiter receipt tool + admin site + API, one Worker.
+# See ../README.md for setup, deploys and custom domains.
+name = "zemba-receipts"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Pages for waiters (/) and the admin (/admin/). The Worker runs first on every
+# request so it can add security headers and serve admin.<domain> at its root.
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Daily housekeeping (expired sessions, old rate-limit counters). 01:00 UTC = 4 AM Addis.
+[triggers]
+crons = ["0 1 * * *"]
+
+[observability]
+enabled = true
+
+# Custom domains: uncomment once the domain is on Cloudflare (see README "Domain").
+# routes = [
+#   { pattern = "staff.example.com", custom_domain = true },
+#   { pattern = "admin.example.com", custom_domain = true },
+# ]
+
+[vars]
+# Who a receipt must be paid to. Name is compared case-insensitively, ignoring
+# punctuation; account is compared on the digits CBE shows (e.g. 1****6348).
+RECEIVER_NAME = "Zemba Gazebo Plc"
+RECEIVER_ACCOUNT_LAST4 = "6348"
+# A receipt older than this (from bank payment time to scan) is rejected.
+MAX_AGE_MINUTES = "5"
+# Allowed bank-clock drift into the future, in minutes.
+MAX_FUTURE_MINUTES = "2"
+# Fix if links.et reports CBE times shifted (e.g. "-180" if local time is labelled UTC).
+PAYMENT_TIME_SHIFT_MINUTES = "0"
+# Business day starts at this hour, Addis Ababa time (0 = midnight).
+BUSINESS_DAY_START_HOUR = "0"
+
+# Secrets (set with `npx wrangler secret put NAME`, never committed):
+#   LINKS_API_KEY    links.et key (vk_live_...)
+#   WAITER_PASSWORD  first shared waiter password (the admin can change it later
+#                    from the admin site; that replaces this one)
+#   ADMIN_PASSWORD   admin site password, separate from the waiters'
+# SESSION_SECRET from the first version is no longer used and can be deleted.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zemba-revenue"
+database_id = "d3eaa9b6-705f-4e2e-98c1-0550eae92699"
+migrations_dir = "migrations"

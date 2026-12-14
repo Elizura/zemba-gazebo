@@ -1,0 +1,173 @@
+// Waiter tool: log in, type the table number, scan the CBE or Telebirr receipt QR; verification starts by itself.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const etb = (c) => (c == null ? '?' : (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB');
+  const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Addis_Ababa' }) : '');
+  let me = null;
+  let captured = null; // { receiptUrl }
+  let stream = null;
+  let busy = false;
+
+  // Session is an HttpOnly cookie: nothing secret is kept in the page or in storage.
+  async function api(path, opts = {}) {
+    let res;
+    try {
+      res = await fetch(path, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json' } });
+    } catch {
+      throw new Error('No connection. Check the internet and try again.');
+    }
+    const data = await res.json().catch(() => ({ error: 'Unexpected server reply.' }));
+    if (res.status === 401 && path !== '/api/login') { setMe(null); throw new Error('Please log in again.'); }
+    if (!res.ok) { const e = new Error(data.error || 'Server error.'); e.data = data; e.status = res.status; throw e; }
+    return data;
+  }
+
+  function setMe(m) {
+    me = m;
+    $('loginView').hidden = !!me;
+    $('appView').hidden = !me;
+    $('logout').hidden = !me;
+    if (!me) stopScan();
+    else loadToday();
+  }
+
+  $('logout').onclick = async () => {
+    try { await api('/api/logout', { method: 'POST', body: '{}' }); } catch { /* signed out anyway */ }
+    setMe(null);
+  };
+
+  $('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('loginErr').textContent = '';
+    try {
+      const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
+      $('pw').value = '';
+      setMe({ name: data.name });
+      fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((m) => { $('testBanner').hidden = !m.timeLimitOff; }).catch(() => {});
+    } catch (err) { $('loginErr').textContent = err.message; }
+  };
+
+  // ---- Capture: live camera pointed at the receipt QR (CBE or Telebirr). Nothing else is accepted. ----
+  function status(text) {
+    $('got').style.display = text ? 'block' : 'none';
+    $('got').innerHTML = text || '';
+  }
+
+  // The table number must be filled before scanning, so the scan is the last step.
+  function detailsReady() {
+    $('payErr').textContent = '';
+    return $('payForm').reportValidity();
+  }
+
+  function stopScan() {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    $('scanBox').style.display = 'none';
+  }
+
+  async function startScan() {
+    if (busy || !detailsReady()) return;
+    captured = null; status(''); $('retryBtn').hidden = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch {
+      $('payErr').textContent = 'Camera blocked. Allow camera access for this site in the browser settings, then tap Scan again.';
+      return;
+    }
+    const video = $('video');
+    video.srcObject = stream;
+    await video.play();
+    $('scanBox').style.display = 'block';
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const tick = () => {
+      if (!stream) return;
+      if (video.readyState >= 2) {
+        const w = Math.min(video.videoWidth, 800), h = Math.round(video.videoHeight * w / video.videoWidth);
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        const code = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+        // A QR holding raw bytes (not text) is passed on as base64 so the server can read it.
+        if (code && (code.data || code.binaryData?.length)) return onQr(/^[\x20-\x7e]+$/.test(code.data) ? code.data : btoa(String.fromCharCode(...code.binaryData)));
+      }
+      setTimeout(tick, 150);
+    };
+    tick();
+  }
+  $('scanBtn').onclick = startScan;
+  $('payForm').onsubmit = (e) => { e.preventDefault(); startScan(); };
+
+  function onQr(text) {
+    stopScan();
+    if (navigator.vibrate) navigator.vibrate(80);
+    // CBE receipts carry a link; the Telebirr app's QR carries the transaction number. The server reads both.
+    if (/^https:\/\/(mbreciept|apps|mb)\.cbe\.com\.et\//i.test(text) || /^https:\/\/transactioninfo\.ethiotelecom\.et\//i.test(text)) return verify({ receiptUrl: text });
+    if (/^https?:\/\//i.test(text) || text.length > 1000) {
+      $('payErr').textContent = 'That QR is not a CBE or Telebirr receipt.';
+      return;
+    }
+    verify({ qr: text });
+  }
+
+  $('retryBtn').onclick = () => { if (captured) verify(captured); };
+
+  // ---- Verify ----
+  async function verify(c) {
+    if (busy) return;
+    busy = true; captured = c;
+    $('retryBtn').hidden = true;
+    $('scanBtn').disabled = true;
+    status(`<b>Receipt found.</b> Checking with ${c.qr || /ethiotelecom/i.test(c.receiptUrl || '') ? 'Telebirr' : 'CBE'}…`);
+    const box = $('result');
+    box.style.display = 'none';
+    try {
+      const data = await api('/api/verify', { method: 'POST', body: JSON.stringify({ ...c, table: $('table').value }) });
+      const p = data.payment || {};
+      if (data.ok) {
+        box.className = 'result ok';
+        box.innerHTML = `<h2>Verified ✓</h2><div><b>${etb(p.amount_cents)}</b> from ${esc(p.payer_name)}<br>Table ${esc(p.table_no)} · paid ${clock(p.paid_at)} · ${esc(p.reference)}</div>`;
+        $('table').value = '';
+      } else {
+        box.className = 'result bad';
+        box.innerHTML = `<h2>Not accepted ✕</h2><ul>${(data.reasons || []).map((r) => `<li>${esc(r.message)}</li>`).join('')}</ul>`;
+      }
+      captured = null;
+      status('');
+      loadToday();
+    } catch (err) {
+      box.className = 'result warn';
+      box.innerHTML = `<h2>Could not check</h2><div>${esc(err.message)}</div>`;
+      status('');
+      // Network or service trouble: keep the scan so the waiter can retry without rescanning.
+      // A bad request (wrong table/bill, not a receipt QR) needs a fix, not a retry.
+      if (!err.status || err.status >= 500 || err.status === 429) $('retryBtn').hidden = false;
+      else captured = null;
+    } finally {
+      busy = false;
+      $('scanBtn').disabled = false;
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  // ---- Payments today (one shared waiter account) ----
+  async function loadToday() {
+    try {
+      const d = await api('/api/today');
+      $('daySub').textContent = `${d.verifiedCount} verified · ${etb(d.myTotalCents)}` + (d.rejectedCount ? ` · ${d.rejectedCount} not accepted` : '');
+      $('payments').innerHTML = d.payments.length ? d.payments.map((p) => {
+        const reasons = (p.reasons || []).join(' ');
+        return `<div class="pay ${p.status === 'verified' ? '' : 'rej'}"><div>Table ${esc(p.table_no)} · ${clock(p.created_at)}<small>${esc(p.payer_name || '')}${p.reference ? ' · ' + esc(p.reference) : ''}${reasons ? '<br>' + esc(reasons) : ''}</small></div><div class="amt">${etb(p.amount_cents)}</div></div>`;
+      }).join('') : '<div class="pay rej">No payments yet.</div>';
+    } catch (err) {
+      $('payments').innerHTML = `<div class="err">${esc(err.message)}</div>`;
+    }
+  }
+
+  // Already logged in? (The cookie decides.)
+  fetch('/api/me', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m) => { $('testBanner').hidden = !(m && m.timeLimitOff); setMe(m && m.name ? { name: m.name } : null); })
+    .catch(() => setMe(null));
+})();

@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/.wrangler
+**/.dev.vars
+**/*.sqlite*
+data
+deploy/*.env
+*.env
+site-test

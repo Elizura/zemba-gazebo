@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1f1d1c">
+<title>Zemba staff · Payments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=b5">
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">Z</div>
+    <h1>Zemba payments</h1>
+    <button class="link" id="logout" hidden>Log out</button>
+  </header>
+
+  <div class="banner" id="testBanner" hidden>TEST MODE: the 5-minute time limit is off. Old receipts are accepted.</div>
+
+  <!-- Login -->
+  <section id="loginView" class="card" hidden>
+    <form id="loginForm">
+      <label for="pw">Waiter password</label>
+      <input id="pw" type="password" autocomplete="current-password" maxlength="200" required>
+      <button class="btn" type="submit">Log in</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="appView" hidden>
+    <div class="result" id="result"></div>
+
+    <form class="card" id="payForm" autocomplete="off">
+      <label for="table">Table</label><input id="table" inputmode="text" maxlength="20" required>
+      <button class="btn ghost" type="button" id="scanBtn">Scan receipt QR</button>
+      <p class="muted">The customer shows the receipt QR: in the CBE app tap <b>View receipt</b> (the big QR, or the one at the bottom); in Telebirr, the QR on the transaction receipt.</p>
+      <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint" id="scanHint">Point at the receipt QR</div></div>
+      <div class="got" id="got"></div>
+      <button class="btn" type="button" id="retryBtn" hidden>Try again</button>
+      <div class="err" id="payErr"></div>
+    </form>
+
+    <div class="card list">
+      <h2>Payments today</h2>
+      <div class="muted" id="daySub"></div>
+      <div id="payments"></div>
+    </div>
+  </section>
+</main>
+<script src="/jsQR.js?v=b5"></script>
+<script src="/staff.js?v=b5"></script>
+</body>
+</html>
