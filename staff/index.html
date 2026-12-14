@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1f1d1c">
+<title>Zemba staff · Payments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--or:#e8692b;--red:#e2412b;--coal:#1f1d1c;--ash:#3a3634;--paper:#f6efe4;--ok:#2f9e5b;--warn:#d9a21b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--coal);color:var(--paper);font:16px/1.45 "Work Sans",system-ui,sans-serif}
+h1,h2{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.01em;margin:0}
+main{max-width:520px;margin:0 auto;padding:16px 16px 48px}
+header{display:flex;align-items:center;gap:10px;padding:6px 0 14px}
+.logo{width:36px;height:36px;border-radius:50%;background:var(--or);display:grid;place-items:center;font-family:Anton,sans-serif;color:var(--coal);font-size:20px}
+header h1{font-size:22px;flex:1}
+.link{background:none;border:0;color:#b9b0a5;font:inherit;font-size:14px;text-decoration:underline;padding:4px;cursor:pointer}
+.card{background:var(--ash);border-radius:14px;padding:16px;margin:0 0 14px}
+.total{background:var(--or);color:var(--coal)}
+.total .label{font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+.total .big{font-family:Anton,sans-serif;font-size:44px;line-height:1.05}
+.total .sub{font-size:14px;font-weight:600}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+label{display:block;font-size:13px;font-weight:600;color:#cfc6ba;margin:0 0 4px}
+input{width:100%;font:inherit;font-size:20px;padding:12px;border-radius:10px;border:2px solid #5a5450;background:var(--coal);color:var(--paper)}
+input:focus{outline:none;border-color:var(--or)}
+.btn{display:block;width:100%;font:inherit;font-weight:700;font-size:18px;padding:15px;border-radius:12px;border:0;cursor:pointer;background:var(--or);color:var(--coal);margin-top:12px}
+.btn.ghost{background:transparent;color:var(--paper);border:2px solid #5a5450}
+.btn:disabled{opacity:.5;cursor:wait}
+.scan{position:relative;margin-top:12px;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:1/1;display:none}
+.scan video{width:100%;height:100%;object-fit:cover}
+.scan .frame{position:absolute;inset:18%;border:3px solid var(--or);border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scan .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-weight:600;text-shadow:0 1px 3px #000}
+.got{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--coal);font-size:14px;display:none;word-break:break-all}
+.got b{color:var(--or)}
+.result{border-radius:14px;padding:18px;margin:0 0 14px;display:none}
+.result.ok{background:var(--ok);color:#fff}
+.result.bad{background:var(--red);color:#fff}
+.result.warn{background:var(--warn);color:var(--coal)}
+.result h2{font-size:30px;margin-bottom:6px}
+.result ul{margin:6px 0 0;padding-left:20px}
+.list h2{font-size:20px;margin:6px 0 10px}
+.pay{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #4a4542;font-size:15px}
+.pay .amt{font-weight:700;white-space:nowrap}
+.pay.rej{color:#b9b0a5}
+.pay.rej .amt{text-decoration:line-through}
+.pay small{display:block;color:#b9b0a5;font-size:13px}
+.err{color:#ffb4a6;font-weight:600;margin-top:10px;min-height:1.2em}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">Z</div>
+    <h1>Zemba payments</h1>
+    <button class="link" id="logout" hidden>Log out</button>
+  </header>
+
+  <!-- Login -->
+  <section id="loginView" class="card" hidden>
+    <form id="loginForm">
+      <label for="pw">Waiter password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button class="btn" type="submit">Log in</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="appView" hidden>
+    <div class="card total">
+      <div class="label" id="dayLabel">Today</div>
+      <div class="big" id="dayTotal">0.00 ETB</div>
+      <div class="sub" id="daySub">0 payments</div>
+    </div>
+
+    <div class="result" id="result"></div>
+
+    <form class="card" id="payForm" autocomplete="off">
+      <div class="row">
+        <div><label for="table">Table</label><input id="table" inputmode="text" maxlength="20" required></div>
+        <div><label for="bill">Bill (ETB)</label><input id="bill" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></div>
+      </div>
+      <button class="btn ghost" type="button" id="scanBtn">Scan receipt QR</button>
+      <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint">Point at the QR on the customer's phone</div></div>
+      <button class="link" type="button" id="photoBtn">Camera not working? Take a photo instead</button>
+      <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+      <div class="got" id="got"></div>
+      <button class="btn" type="button" id="retryBtn" hidden>Try again</button>
+      <div class="err" id="payErr"></div>
+    </form>
+
+    <div class="card list">
+      <div class="row" style="align-items:center"><h2>Payments</h2><input type="date" id="day" style="font-size:15px;padding:8px;max-width:170px"></div>
+      <div id="payments"></div>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="jsQR.js"></script>
+<script>
+(() => {
+  const API = (window.ZEMBA_API || '').replace(/\/$/, '');
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const etb = (c) => c == null ? '?' : (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB';
+  const clock = (iso) => iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Addis_Ababa' }) : '';
+  let token = localStorage.getItem('zembaToken');
+  let captured = null; // { receiptUrl } or { image }
+  let stream = null;
+
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    });
+    const data = await res.json().catch(() => ({ error: 'Unexpected server reply.' }));
+    if (res.status === 401 && path !== '/api/login') { logout(); throw new Error('Please log in again.'); }
+    if (!res.ok && data.ok === undefined) { const e = new Error(data.error || 'Server error.'); e.data = data; throw e; }
+    return data;
+  }
+
+  function show() {
+    $('loginView').hidden = !!token;
+    $('appView').hidden = !token;
+    $('logout').hidden = !token;
+    if (token) loadDay();
+  }
+  function logout() { token = null; localStorage.removeItem('zembaToken'); stopScan(); show(); }
+  $('logout').onclick = logout;
+
+  $('loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('loginErr').textContent = '';
+    try {
+      const data = await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('pw').value }) });
+      token = data.token; localStorage.setItem('zembaToken', token); $('pw').value = ''; show();
+    } catch (err) { $('loginErr').textContent = err.message; }
+  };
+
+  // ---- Capture: live QR scan, or photo fallback. Verifying starts by itself. ----
+  let busy = false;
+  function status(text) {
+    $('got').style.display = text ? 'block' : 'none';
+    $('got').innerHTML = text || '';
+  }
+
+  // Table and bill must be filled before scanning, so the scan is the last step.
+  function detailsReady() {
+    $('payErr').textContent = '';
+    return $('payForm').reportValidity();
+  }
+
+  function stopScan() {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    $('scanBox').style.display = 'none';
+  }
+
+  async function startScan() {
+    if (busy || !detailsReady()) return;
+    captured = null; status(''); $('retryBtn').hidden = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch {
+      $('payErr').textContent = 'Camera blocked. Allow camera access, or take a photo instead.';
+      return;
+    }
+    const video = $('video');
+    video.srcObject = stream;
+    await video.play();
+    $('scanBox').style.display = 'block';
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const tick = () => {
+      if (!stream) return;
+      if (video.readyState >= 2) {
+        const w = Math.min(video.videoWidth, 800), h = Math.round(video.videoHeight * w / video.videoWidth);
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        const code = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+        if (code && code.data) return onQr(code.data);
+      }
+      setTimeout(tick, 150);
+    };
+    tick();
+  }
+  $('scanBtn').onclick = startScan;
+  $('payForm').onsubmit = (e) => { e.preventDefault(); startScan(); };
+
+  function onQr(text) {
+    stopScan();
+    if (navigator.vibrate) navigator.vibrate(80);
+    if (!/^https:\/\/(mbreciept|apps|mb)\.cbe\.com\.et\//i.test(text)) {
+      $('payErr').textContent = 'That QR is not a CBE receipt. Only CBE payments are accepted.';
+      return;
+    }
+    verify({ receiptUrl: text });
+  }
+
+  $('photoBtn').onclick = () => { if (!busy && detailsReady()) $('photo').click(); };
+  $('photo').onchange = async () => {
+    const file = $('photo').files[0];
+    $('photo').value = '';
+    if (!file) return;
+    stopScan();
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (code && code.data) return onQr(code.data);
+    verify({ image: canvas.toDataURL('image/jpeg', 0.85) });
+  };
+
+  $('retryBtn').onclick = () => { if (captured) verify(captured); };
+
+  // ---- Verify ----
+  async function verify(c) {
+    if (busy) return;
+    busy = true; captured = c;
+    $('retryBtn').hidden = true;
+    $('scanBtn').disabled = true;
+    status('<b>Receipt found.</b> Checking with CBE…');
+    const box = $('result');
+    box.style.display = 'none';
+    try {
+      const data = await api('/api/verify', { method: 'POST', body: JSON.stringify({ ...c, table: $('table').value, bill: $('bill').value }) });
+      const p = data.payment || {};
+      if (data.ok) {
+        box.className = 'result ok';
+        box.innerHTML = `<h2>Verified ✓</h2><div><b>${etb(p.amount_cents)}</b> from ${esc(p.payer_name)}<br>Table ${esc(p.table_no)} · paid ${clock(p.paid_at)} · ${esc(p.reference)}${data.tipCents > 0 ? `<br>Includes ${etb(data.tipCents)} over the bill` : ''}</div>`;
+        $('table').value = ''; $('bill').value = '';
+      } else {
+        box.className = 'result bad';
+        box.innerHTML = `<h2>Not accepted ✕</h2><ul>${(data.reasons || []).map((r) => `<li>${esc(r.message)}</li>`).join('')}</ul>`;
+      }
+      captured = null;
+      status('');
+      loadDay();
+    } catch (err) {
+      // Network or service trouble: keep the scan so the waiter can retry without rescanning.
+      box.className = 'result warn';
+      box.innerHTML = `<h2>Could not check</h2><div>${esc(err.message)}</div>`;
+      status('');
+      $('retryBtn').hidden = false;
+    } finally {
+      busy = false;
+      $('scanBtn').disabled = false;
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  // ---- Day list ----
+  $('day').onchange = loadDay;
+  async function loadDay() {
+    const q = $('day').value ? '?date=' + $('day').value : '';
+    try {
+      const d = await api('/api/day' + q);
+      if (!$('day').value) $('day').value = d.day;
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Addis_Ababa' });
+      $('dayLabel').textContent = d.day === today ? 'Today' : d.day;
+      $('dayTotal').textContent = etb(d.totalCents);
+      $('daySub').textContent = `${d.verifiedCount} verified payment${d.verifiedCount === 1 ? '' : 's'}` + (d.tipsCents > 0 ? ` · ${etb(d.tipsCents)} over bills` : '') + (d.rejectedCount ? ` · ${d.rejectedCount} rejected` : '');
+      $('payments').innerHTML = d.payments.length ? d.payments.map((p) => {
+        const reasons = p.reasons ? JSON.parse(p.reasons).map((r) => r.message).join(' ') : '';
+        return `<div class="pay ${p.status === 'verified' ? '' : 'rej'}"><div>Table ${esc(p.table_no)} · ${clock(p.created_at)}<small>${esc(p.payer_name || '')}${p.reference ? ' · ' + esc(p.reference) : ''}${reasons ? '<br>' + esc(reasons) : ''}</small></div><div class="amt">${etb(p.amount_cents)}</div></div>`;
+      }).join('') : '<div class="pay rej">No payments yet.</div>';
+    } catch (err) {
+      $('payments').innerHTML = `<div class="err">${esc(err.message)}</div>`;
+    }
+  }
+
+  show();
+})();
+</script>
+</body>
+</html>
