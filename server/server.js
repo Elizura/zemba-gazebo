@@ -42,10 +42,15 @@ export function assetFetcher(root = PUBLIC_DIR) {
           file = join(file, 'index.html');
           s = await stat(file);
         }
-        const body = await readFile(file);
         const type = TYPES[extname(file)] || 'application/octet-stream';
-        const cache = type.startsWith('text/html') ? 'no-cache' : 'public, max-age=3600';
-        return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': type, 'Cache-Control': cache, 'Content-Length': String(s.size) } });
+        // Pages, scripts and styles must always match each other after a deploy, so the browser
+        // re-checks every file each time (a cheap 304 when nothing changed). Images may be cached.
+        const cache = /^(text\/|application\/javascript)/.test(type) ? 'no-cache' : 'public, max-age=3600';
+        const etag = `"${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`;
+        const headers = { 'Content-Type': type, 'Cache-Control': cache, ETag: etag };
+        if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers });
+        const body = await readFile(file);
+        return new Response(request.method === 'HEAD' ? null : body, { headers: { ...headers, 'Content-Length': String(s.size) } });
       } catch {
         return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain' } });
       }
