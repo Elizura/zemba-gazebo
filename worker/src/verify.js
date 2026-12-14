@@ -188,7 +188,10 @@ export async function handleVerify(request, env, cfg, session) {
   }
 
   const code = call.data?.code || call.data?.error?.code;
-  if (SERVICE_ERRORS.has(code) || call.httpStatus === 401 || call.httpStatus === 403 || call.httpStatus >= 500) {
+  // 502 with a JSON answer is links.et saying the bank had no valid receipt: that is a "no",
+  // not an outage, so it is recorded and shown as not accepted.
+  const bankSaidNo = call.httpStatus === 502 && call.data && call.data.ok === false && code !== 'detection_failed';
+  if (SERVICE_ERRORS.has(code) || call.httpStatus === 401 || call.httpStatus === 403 || (call.httpStatus >= 500 && !bankSaidNo)) {
     console.error('links.et service error', call.httpStatus, code);
     throw new HttpError(503, `Verification service problem (${code || call.httpStatus}). Try again, or tell the manager.`, { serviceError: true });
   }

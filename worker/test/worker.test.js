@@ -414,3 +414,14 @@ test('a timeout says so, is logged for the admin, and is not retried automatical
   assert.equal(a.actor, 'waiter:Yosef');
   assert.match(a.detail, /timeout/);
 });
+
+test('links.et 502 "bank has no such receipt" is a rejection, not an outage', async () => {
+  const c = await login();
+  linksResponses.push([502, { ok: false, providerKey: 'cbe', httpStatus: 500, error: 'upstream returned HTTP 500', cached: false }]);
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '8', bill: '500' } });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ok, false);
+  assert.equal(data.reasons[0].code, 'not_found');
+  assert.equal(env.DB.raw.prepare("SELECT reason_code FROM payments").get().reason_code, 'not_found');
+});
