@@ -118,13 +118,15 @@ export function evaluate({ result, billCents, scannedAt, config, alreadyVerified
   return { ok: reasons.length === 0, reasons, receipt, tipCents };
 }
 
+const num = (v, fallback) => (v == null || v === '' || !Number.isFinite(Number(v)) ? fallback : Number(v));
+
 export function configFromEnv(env) {
   return {
     receiverName: env.RECEIVER_NAME || 'Zemba Gazebo Plc',
     receiverAccountLast4: String(env.RECEIVER_ACCOUNT_LAST4 || '6348'),
-    maxAgeMinutes: Number(env.MAX_AGE_MINUTES ?? 5),
-    maxFutureMinutes: Number(env.MAX_FUTURE_MINUTES ?? 2),
-    timeShiftMinutes: Number(env.PAYMENT_TIME_SHIFT_MINUTES ?? 0),
-    dayStartHour: Number(env.BUSINESS_DAY_START_HOUR ?? 0),
+    maxAgeMinutes: num(env.MAX_AGE_MINUTES, 5),
+    maxFutureMinutes: num(env.MAX_FUTURE_MINUTES, 2),
+    timeShiftMinutes: num(env.PAYMENT_TIME_SHIFT_MINUTES, 0),
+    dayStartHour: num(env.BUSINESS_DAY_START_HOUR, 0),
   };
 }

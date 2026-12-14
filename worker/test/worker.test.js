@@ -1,21 +1,24 @@
 // End-to-end test of the Worker with links.et mocked and D1 emulated by node:sqlite.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
 
-function fakeD1() {
-  const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+const MIGRATIONS = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
+const migration = (f) => readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8');
+
+function fakeD1(db = new DatabaseSync(':memory:')) {
+  for (const f of MIGRATIONS) db.exec(migration(f));
   return {
+    raw: db,
     prepare(sql) {
       let args = [];
       const api = {
         bind: (...a) => ((args = a), api),
         first: async () => db.prepare(sql).get(...args) ?? null,
         all: async () => ({ results: db.prepare(sql).all(...args) }),
-        run: async () => db.prepare(sql).run(...args),
+        run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: r.changes } }; },
       };
       return api;
     },
@@ -26,9 +29,13 @@ let env;
 let linksResponses;
 let linksRequests;
 const realFetch = globalThis.fetch;
+const ORIGIN = 'https://staff.example.com';
 
 beforeEach(() => {
-  env = { DB: fakeD1(), LINKS_API_KEY: 'vk_test', WAITER_PASSWORD: 'tibs123', SESSION_SECRET: 'x'.repeat(32), ALLOWED_ORIGINS: 'https://elizura.github.io' };
+  env = {
+    DB: fakeD1(), LINKS_API_KEY: 'vk_test', WAITER_PASSWORD: 'tibs123', ADMIN_PASSWORD: 'boss-pass-99',
+    ASSETS: { fetch: async (req) => new Response('asset:' + new URL(req.url).pathname, { headers: { 'Content-Type': 'text/html' } }) },
+  };
   linksResponses = [];
   linksRequests = [];
   globalThis.fetch = async (url, init) => {
@@ -39,17 +46,28 @@ beforeEach(() => {
 });
 process.on('exit', () => (globalThis.fetch = realFetch));
 
-const call = (path, { method = 'GET', body, token } = {}) =>
-  worker.fetch(new Request('https://w.example' + path, {
+const call = (path, { method = 'GET', body, cookie, origin = ORIGIN, ip = '10.0.0.1', host = ORIGIN } = {}) =>
+  worker.fetch(new Request(host + path, {
     method,
-    headers: { 'Content-Type': 'application/json', Origin: 'https://elizura.github.io', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    headers: {
+      'Content-Type': 'application/json', 'CF-Connecting-IP': ip,
+      ...(origin ? { Origin: origin } : {}), ...(cookie ? { Cookie: cookie } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   }), env);
 
-async function login() {
-  const res = await call('/api/login', { method: 'POST', body: { password: 'tibs123' } });
-  assert.equal(res.status, 200);
-  return (await res.json()).token;
+const cookieOf = (res) => (res.headers.get('Set-Cookie') || '').split(';')[0];
+
+async function login(name = 'abebe') {
+  const res = await call('/api/login', { method: 'POST', body: { name, password: 'tibs123' } });
+  assert.equal(res.status, 200, await res.clone().text());
+  return cookieOf(res);
+}
+
+async function adminLogin() {
+  const res = await call('/api/admin/login', { method: 'POST', body: { password: 'boss-pass-99' } });
+  assert.equal(res.status, 200, await res.clone().text());
+  return cookieOf(res);
 }
 
 function receiptNow(over = {}) {
@@ -61,16 +79,74 @@ function receiptNow(over = {}) {
 }
 const QR = 'https://mbreciept.cbe.com.et/v2-hfHCxOzP9p4aPbu7HcTw';
 
-test('login rejects wrong password and API needs a token', async () => {
-  assert.equal((await call('/api/login', { method: 'POST', body: { password: 'nope' } })).status, 401);
-  assert.equal((await call('/api/day')).status, 401);
+
+test('waiter login: needs name and right password; API needs the session cookie', async () => {
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: 'Abebe', password: 'nope' } })).status, 401);
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: '', password: 'tibs123' } })).status, 400);
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: '<script>', password: 'tibs123' } })).status, 400);
+  assert.equal((await call('/api/today')).status, 401);
+  const res = await call('/api/login', { method: 'POST', body: { name: '  abebe   kebede ', password: 'tibs123' } });
+  const setCookie = res.headers.get('Set-Cookie');
+  assert.match(setCookie, /^__Host-zemba_waiter=[\w-]{40,};/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /Secure/);
+  assert.match(setCookie, /SameSite=Strict/);
+  assert.equal((await res.json()).name, 'Abebe Kebede');
+  const me = await (await call('/api/me', { cookie: cookieOf(res) })).json();
+  assert.equal(me.name, 'Abebe Kebede');
+  // Only the hash of the token is stored.
+  const token = cookieOf(res).split('=')[1];
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM sessions WHERE id = ?').get(token).n, 0);
 });
 
-test('verified scan is added to today, second scan of same receipt is a duplicate', async () => {
-  const token = await login();
+test('Ethiopic names are accepted', async () => {
+  const res = await call('/api/login', { method: 'POST', body: { name: 'አበበ', password: 'tibs123' } });
+  assert.equal(res.status, 200);
+});
+
+test('waiter cookie does not open the admin API, and admin needs its own password', async () => {
+  const waiter = await login();
+  assert.equal((await call('/api/admin/summary', { cookie: waiter })).status, 401);
+  assert.equal((await call('/api/admin/login', { method: 'POST', body: { password: 'tibs123' } })).status, 401);
+  const admin = await adminLogin();
+  assert.equal((await call('/api/admin/summary', { cookie: admin })).status, 200);
+  assert.equal((await call('/api/today', { cookie: admin })).status, 401, 'admin cookie is not a waiter session');
+});
+
+test('admin login is missing until ADMIN_PASSWORD is set', async () => {
+  delete env.ADMIN_PASSWORD;
+  const res = await call('/api/admin/login', { method: 'POST', body: { password: 'x' } });
+  assert.equal(res.status, 500);
+  assert.match((await res.json()).error, /ADMIN_PASSWORD/);
+});
+
+test('logout revokes the session on the server', async () => {
+  const c = await login();
+  assert.equal((await call('/api/logout', { method: 'POST', body: {}, cookie: c })).status, 200);
+  assert.equal((await call('/api/me', { cookie: c })).status, 401);
+});
+
+test('repeated wrong passwords lock that IP out, other IPs still work', async () => {
+  for (let i = 0; i < 5; i++) assert.equal((await call('/api/admin/login', { method: 'POST', body: { password: 'guess' + i } })).status, 401);
+  const locked = await call('/api/admin/login', { method: 'POST', body: { password: 'boss-pass-99' } });
+  assert.equal(locked.status, 429);
+  const other = await call('/api/admin/login', { method: 'POST', body: { password: 'boss-pass-99' }, ip: '10.0.0.2' });
+  assert.equal(other.status, 200);
+  const failures = env.DB.raw.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'login_failed'").get().n;
+  assert.equal(failures, 5);
+});
+
+test('POST from another origin, or without JSON, is refused', async () => {
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: 'A b', password: 'tibs123' }, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: 'A b', password: 'tibs123' }, origin: null })).status, 403);
+  const res = await worker.fetch(new Request(ORIGIN + '/api/login', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'text/plain' }, body: 'x' }), env);
+  assert.equal(res.status, 415);
+});
+
+test('verified scan is recorded with the waiter, second scan of same receipt is a duplicate', async () => {
+  const c = await login('abebe');
   linksResponses.push([200, receiptNow()]);
-  let res = await call('/api/verify', { method: 'POST', token, body: { receiptUrl: QR, table: '7', bill: '600' } });
-  let data = await res.json();
+  let data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '7', bill: '600' } })).json();
   assert.equal(data.ok, true, JSON.stringify(data));
   assert.equal(data.tipCents, 2500);
 
@@ -79,77 +155,212 @@ test('verified scan is added to today, second scan of same receipt is a duplicat
   assert.equal(linksRequests[0].init.headers['x-api-key'], 'vk_test');
   assert.equal(sent.url, QR);
   assert.equal(sent.expect.receiverName, 'Zemba Gazebo Plc');
-  assert.equal(data.payment.receipt_json, undefined, 'raw receipt is not sent back to the phone');
-  const stored = await env.DB.prepare('SELECT receipt_url, receipt_json FROM payments WHERE reference = ?').bind('FT26347TEST1').first();
+  assert.equal(data.payment.receipt_json, undefined, 'raw receipt is not sent to the phone');
+  assert.equal(data.payment.receipt_url, undefined, 'receipt link is not sent to the phone');
+  const stored = env.DB.raw.prepare('SELECT receipt_url, receipt_json, waiter_name FROM payments WHERE reference = ?').get('FT26347TEST1');
   assert.equal(stored.receipt_url, QR);
+  assert.equal(stored.waiter_name, 'Abebe');
   assert.equal(JSON.parse(stored.receipt_json).receiverName, 'Zemba Gazebo Plc');
 
   linksResponses.push([200, receiptNow()]);
-  data = await (await call('/api/verify', { method: 'POST', token, body: { receiptUrl: QR, table: '9', bill: '600' } })).json();
+  data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '9', bill: '600' } })).json();
   assert.equal(data.ok, false);
   assert.equal(data.reasons[0].code, 'duplicate');
   assert.match(data.reasons[0].message, /table 7/);
 
-  const day = await (await call('/api/day', { token })).json();
-  assert.equal(day.totalCents, 62500);
-  assert.equal(day.verifiedCount, 1);
-  assert.equal(day.rejectedCount, 1);
+  const today = await (await call('/api/today', { cookie: c })).json();
+  assert.equal(today.myTotalCents, 62500);
+  assert.equal(today.verifiedCount, 1);
+  assert.equal(today.rejectedCount, 1);
+  assert.ok(today.payments.every((p) => p.receipt_url === undefined));
+});
+
+test('a waiter sees only their own scans', async () => {
+  const a = await login('abebe');
+  const b = await login('sara');
+  linksResponses.push([200, receiptNow()]);
+  await call('/api/verify', { method: 'POST', cookie: a, body: { receiptUrl: QR, table: '1', bill: '625' } });
+  const mine = await (await call('/api/today', { cookie: b })).json();
+  assert.equal(mine.payments.length, 0);
+});
+
+test('admin sees totals, breakdowns, duplicates and the stored receipt link', async () => {
+  const a = await login('abebe');
+  const b = await login('sara');
+  linksResponses.push([200, receiptNow()]);
+  await call('/api/verify', { method: 'POST', cookie: a, body: { receiptUrl: QR, table: '7', bill: '600' } });
+  linksResponses.push([200, receiptNow()]);
+  await call('/api/verify', { method: 'POST', cookie: b, body: { receiptUrl: QR, table: '3', bill: '600' } });
+  linksResponses.push([200, receiptNow({ reference: 'FT26347TEST2', transferredAmount: 300 })]);
+  await call('/api/verify', { method: 'POST', cookie: b, body: { receiptUrl: QR, table: '3', bill: '300' } });
+
+  const admin = await adminLogin();
+  const s = await (await call('/api/admin/summary', { cookie: admin })).json();
+  assert.equal(s.totals.total_cents, 92500);
+  assert.equal(s.totals.verified, 2);
+  assert.equal(s.totals.rejected, 1);
+  assert.equal(s.totals.duplicates, 1);
+  assert.equal(s.totals.over_cents, 2500);
+  assert.deepEqual(s.byWaiter.map((w) => [w.waiter, w.total_cents]), [['Abebe', 62500], ['Sara', 30000]]);
+  assert.equal(s.byTable.find((t) => t.table_no === '3').duplicates, 1);
+  assert.deepEqual(s.byReason, [{ code: 'duplicate', count: 1 }]);
+
+  const dups = await (await call('/api/admin/payments?status=duplicate', { cookie: admin })).json();
+  assert.equal(dups.total, 1);
+  assert.equal(dups.payments[0].waiter_name, 'Sara');
+
+  const list = await (await call('/api/admin/payments?q=TEST2', { cookie: admin })).json();
+  assert.equal(list.total, 1);
+  const detail = await (await call('/api/admin/payments/' + list.payments[0].id, { cookie: admin })).json();
+  assert.equal(detail.payment.receipt_url, QR);
+  assert.equal(detail.receipt.reference, 'FT26347TEST2');
+
+  const csv = await (await call('/api/admin/export.csv', { cookie: admin })).text();
+  assert.equal(csv.trim().split('\r\n').length, 4);
+  assert.match(csv, /FT26347TEST2/);
+});
+
+test('admin range validation', async () => {
+  const admin = await adminLogin();
+  assert.equal((await call('/api/admin/summary?from=2026-12-10&to=2026-12-01', { cookie: admin })).status, 400);
+  assert.equal((await call('/api/admin/summary?from=2026-13-01', { cookie: admin })).status, 400);
+  assert.equal((await call("/api/admin/summary?from=2026-12-01'--", { cookie: admin })).status, 400);
+  assert.equal((await call('/api/admin/summary?from=2020-01-01&to=2026-12-01', { cookie: admin })).status, 400);
+  assert.equal((await call('/api/admin/summary?from=2026-12-01&to=2026-12-14', { cookie: admin })).status, 200);
+});
+
+test('CSV defuses spreadsheet formulas', async () => {
+  const c = await login();
+  linksResponses.push([200, receiptNow({ payerName: '=HYPERLINK("http://x")' })]);
+  await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '1', bill: '625' } });
+  const admin = await adminLogin();
+  const csv = await (await call('/api/admin/export.csv', { cookie: admin })).text();
+  assert.match(csv, /"'=HYPERLINK\(""http:\/\/x""\)"/);
+});
+
+test('admin changes the waiter password: old one stops working, waiters are signed out', async () => {
+  const waiter = await login();
+  const admin = await adminLogin();
+  assert.equal((await call('/api/admin/waiter-password', { method: 'POST', cookie: admin, body: { password: '123' } })).status, 400);
+  const r = await (await call('/api/admin/waiter-password', { method: 'POST', cookie: admin, body: { password: 'new-pass-1' } })).json();
+  assert.equal(r.revoked, 1);
+  assert.equal((await call('/api/me', { cookie: waiter })).status, 401);
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: 'Abebe', password: 'tibs123' } })).status, 401);
+  assert.equal((await call('/api/login', { method: 'POST', body: { name: 'Abebe', password: 'new-pass-1' } })).status, 200);
+  const act = await (await call('/api/admin/activity', { cookie: admin })).json();
+  assert.ok(act.activity.some((a) => a.action === 'waiter_password_changed'));
+});
+
+test('admin can list and sign out devices', async () => {
+  const waiter = await login('sara');
+  const admin = await adminLogin();
+  const { sessions } = await (await call('/api/admin/sessions', { cookie: admin })).json();
+  assert.equal(sessions.length, 2);
+  const w = sessions.find((s) => s.role === 'waiter');
+  assert.equal(w.id.length, 16);
+  assert.equal((await call('/api/admin/sessions/revoke', { method: 'POST', cookie: admin, body: { id: w.id } })).status, 200);
+  assert.equal((await call('/api/me', { cookie: waiter })).status, 401);
+  const all = await (await call('/api/admin/sessions/revoke', { method: 'POST', cookie: admin, body: { all: 'waiter' } })).json();
+  assert.equal(all.revoked, 0);
 });
 
 test('rejected scans are recorded but not counted', async () => {
-  const token = await login();
+  const c = await login();
   linksResponses.push([200, receiptNow({ receiverName: 'Merwan Juneydi Abdulkadir', receiverAccount: '1****0016' })]);
-  const data = await (await call('/api/verify', { method: 'POST', token, body: { receiptUrl: QR, table: '2', bill: '6' } })).json();
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '2', bill: '6' } })).json();
   assert.equal(data.ok, false);
-  const day = await (await call('/api/day', { token })).json();
-  assert.equal(day.totalCents, 0);
-  assert.equal(day.rejectedCount, 1);
+  const row = env.DB.raw.prepare('SELECT status, reason_code FROM payments').get();
+  assert.deepEqual({ ...row }, { status: 'rejected', reason_code: 'wrong_receiver' });
 });
 
-test('non-CBE QR links are refused before calling links.et', async () => {
-  const token = await login();
-  const res = await call('/api/verify', { method: 'POST', token, body: { receiptUrl: 'https://evil.example/receipt', table: '1', bill: '10' } });
-  assert.equal(res.status, 400);
+test('bad input is refused before calling links.et', async () => {
+  const c = await login();
+  const bad = [
+    { receiptUrl: 'https://evil.example/receipt', table: '1', bill: '10' },
+    { receiptUrl: 'https://mbreciept.cbe.com.et:8443/x', table: '1', bill: '10' },
+    { receiptUrl: QR, table: '', bill: '10' },
+    { receiptUrl: QR, table: '<b>', bill: '10' },
+    { receiptUrl: QR, table: '1', bill: '0' },
+    { receiptUrl: QR, table: '1', bill: '99999999' },
+    { image: 'not base64!!', table: '1', bill: '10' },
+    { table: '1', bill: '10' },
+  ];
+  for (const body of bad) {
+    const res = await call('/api/verify', { method: 'POST', cookie: c, body });
+    assert.equal(res.status, 400, JSON.stringify(body));
+  }
   assert.equal(linksRequests.length, 0);
 });
 
+test('scans per minute are limited per session', async () => {
+  const c = await login();
+  let last;
+  for (let i = 0; i < 21; i++) last = await call('/api/verify', { method: 'POST', cookie: c, body: { table: '1', bill: '10' } });
+  assert.equal(last.status, 429);
+});
+
 test('slow bank: 202 then poll', async () => {
-  const token = await login();
+  const c = await login();
   linksResponses.push([202, { processingStatus: 'queued', requestId: 'r1', statusUrl: '/api/verify/r1' }]);
   linksResponses.push([200, { ...receiptNow(), processingStatus: 'done' }]);
-  const data = await (await call('/api/verify', { method: 'POST', token, body: { receiptUrl: QR, table: '3', bill: '625' } })).json();
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '3', bill: '625' } })).json();
   assert.equal(data.ok, true, JSON.stringify(data));
   assert.equal(linksRequests[1].url, 'https://links.et/api/verify/r1');
 });
 
+test('poll URL on another host is never called with our key', async () => {
+  const c = await login();
+  linksResponses.push([202, { processingStatus: 'queued', statusUrl: 'https://evil.example/steal' }]);
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '3', bill: '625' } });
+  assert.equal(res.status, 503);
+  assert.equal(linksRequests.length, 1);
+});
+
 test('photo fallback reads upstream.result', async () => {
-  const token = await login();
+  const c = await login();
   linksResponses.push([200, { ok: true, source: 'image', detected: { provider: 'cbe' }, upstream: { attempted: true, url: QR, result: receiptNow() } }]);
-  const data = await (await call('/api/verify', { method: 'POST', token, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
   assert.equal(data.ok, true, JSON.stringify(data));
   assert.equal(linksRequests[0].url, 'https://links.et/api/verify-image');
 });
 
 test('quota problem is reported as a service error, not a fake receipt', async () => {
-  const token = await login();
+  const c = await login();
   linksResponses.push([429, { ok: false, code: 'quota_exceeded' }]);
-  const res = await call('/api/verify', { method: 'POST', token, body: { receiptUrl: QR, table: '3', bill: '625' } });
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '3', bill: '625' } });
   assert.equal(res.status, 503);
   assert.equal((await res.json()).serviceError, true);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM payments').get().n, 0);
 });
 
-test('CORS only for allowed origin', async () => {
-  const res = await worker.fetch(new Request('https://w.example/api/day', { method: 'OPTIONS', headers: { Origin: 'https://elizura.github.io' } }), env);
-  assert.equal(res.headers.get('Access-Control-Allow-Origin'), 'https://elizura.github.io');
-  const bad = await worker.fetch(new Request('https://w.example/api/day', { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } }), env);
-  assert.equal(bad.headers.get('Access-Control-Allow-Origin'), null);
+test('every response carries security headers; pages are served by host', async () => {
+  const res = await call('/');
+  assert.equal(await res.text(), 'asset:/');
+  assert.match(res.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
+  assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
+  const api = await call('/api/today');
+  assert.match(api.headers.get('Content-Security-Policy'), /default-src 'self'/);
+  assert.equal(api.headers.get('Cache-Control'), 'no-store');
+  assert.equal(await (await call('/', { host: 'https://admin.example.com' })).text(), 'asset:/admin/');
+  assert.equal(await (await call('/app.css', { host: 'https://admin.example.com' })).text(), 'asset:/app.css');
 });
 
-test('migration adds receipt_json to a database made with the old schema', () => {
+test('unexpected errors do not leak details', async () => {
+  const c = await login();
+  env.DB.prepare = () => { throw new Error('SECRET internal detail'); };
+  const res = await call('/api/today', { cookie: c });
+  assert.equal(res.status, 500);
+  const body = await res.text();
+  assert.doesNotMatch(body, /SECRET/);
+});
+
+test('migrations upgrade the database as first deployed, keeping its data', () => {
   const db = new DatabaseSync(':memory:');
-  const old = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8').replace(/,\n\s*receipt_json[^\n]*\n/, '\n');
-  db.exec(old);
-  assert.ok(!db.prepare('PRAGMA table_info(payments)').all().some((c) => c.name === 'receipt_json'));
-  db.exec(readFileSync(new URL('../migrations/0001_receipt_json.sql', import.meta.url), 'utf8'));
-  assert.ok(db.prepare('PRAGMA table_info(payments)').all().some((c) => c.name === 'receipt_json'));
+  // The production database: original schema + receipt_json, created before migrations were tracked.
+  db.exec(migration('0001_payments.sql'));
+  db.exec(`INSERT INTO payments (created_at, business_day, status, reasons, table_no, bill_cents) VALUES ('2026-12-13T10:00:00Z', '2026-12-13', 'rejected', '[{"code":"too_old","message":"x"}]', '4', 100)`);
+  for (const f of MIGRATIONS) db.exec(migration(f)); // re-running 0001 is harmless
+  const row = db.prepare('SELECT reason_code, waiter_name FROM payments').get();
+  assert.equal(row.reason_code, 'too_old');
+  assert.equal(row.waiter_name, null);
 });
