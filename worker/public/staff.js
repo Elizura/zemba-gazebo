@@ -51,7 +51,7 @@
     } catch (err) { $('loginErr').textContent = err.message; }
   };
 
-  // ---- Capture: live QR scan, or a still picture searched for the QR. ----
+  // ---- Capture: live camera pointed at the QR on the CBE receipt. Nothing else is accepted. ----
   function status(text) {
     $('got').style.display = text ? 'block' : 'none';
     $('got').innerHTML = text || '';
@@ -67,46 +67,7 @@
     if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = null;
     $('scanBox').style.display = 'none';
-    $('snapBtn').hidden = true;
   }
-
-  // Live scanning can miss a QR (glare, small screen): look hard for it in a still picture.
-  // Only the QR on CBE's receipt is accepted; nothing is read from the picture itself.
-  function findQr(canvas) {
-    const tries = [[1, 0, 0, 1], [0.6, 0.2, 0.2, 1], [0.6, 0.2, 0.2, 2]]; // whole picture, centre crop, centre crop enlarged
-    for (const [frac, fx, fy, zoom] of tries) {
-      const sw = Math.round(canvas.width * frac), sh = Math.round(canvas.height * frac);
-      const c = document.createElement('canvas');
-      c.width = Math.min(1600, sw * zoom); c.height = Math.round(sh * c.width / sw);
-      const ctx = c.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(canvas, Math.round(canvas.width * fx), Math.round(canvas.height * fy), sw, sh, 0, 0, c.width, c.height);
-      const code = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
-      if (code && code.data) return code.data;
-    }
-    return null;
-  }
-
-  function sendImage(canvas) {
-    const qr = findQr(canvas);
-    if (qr) return onQr(qr);
-    const box = $('result');
-    box.className = 'result warn';
-    box.innerHTML = '<h2>No QR found</h2><div>Ask the customer to tap <b>View receipt</b> in the CBE app and show the receipt with its QR code, then scan again.</div>';
-    box.style.display = 'block';
-    status('');
-  }
-
-  $('snapBtn').onclick = () => {
-    const video = $('video');
-    if (!stream || video.readyState < 2) return;
-    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-    stopScan();
-    if (navigator.vibrate) navigator.vibrate(80);
-    sendImage(canvas);
-  };
 
   async function startScan() {
     if (busy || !detailsReady()) return;
@@ -114,14 +75,13 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     } catch {
-      $('payErr').textContent = 'Camera blocked. Allow camera access, or take a photo instead.';
+      $('payErr').textContent = 'Camera blocked. Allow camera access for this site in the browser settings, then tap Scan again.';
       return;
     }
     const video = $('video');
     video.srcObject = stream;
     await video.play();
     $('scanBox').style.display = 'block';
-    $('snapBtn').hidden = false;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const tick = () => {
@@ -149,22 +109,6 @@
     }
     verify({ receiptUrl: text });
   }
-
-  $('photoBtn').onclick = () => { if (!busy && detailsReady()) $('photo').click(); };
-  $('photo').onchange = async () => {
-    const file = $('photo').files[0];
-    $('photo').value = '';
-    if (!file) return;
-    stopScan();
-    let img;
-    try { img = await createImageBitmap(file); } catch { $('payErr').textContent = 'Could not open that photo.'; return; }
-    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    sendImage(canvas);
-  };
 
   $('retryBtn').onclick = () => { if (captured) verify(captured); };
 
