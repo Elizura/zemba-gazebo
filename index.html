@@ -102,12 +102,15 @@ nav .brand{white-space:nowrap}
 @media(max-width:900px){.dishes{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:thin}.dishes li{flex:0 0 42%;scroll-snap-align:start}}
 @media(max-width:520px){.dishes li{flex-basis:62%}}
 @media(prefers-reduced-motion:reduce){.dishes button{transition:none}.dishes button:hover{transform:none}}
-.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px;margin-bottom:20px;scrollbar-width:thin;border-bottom:1px solid var(--ash)}
-.tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--ash);background:transparent;color:var(--paper);font:600 15px "Work Sans",sans-serif;cursor:pointer}
+.tabs{position:relative;display:flex;flex-wrap:wrap;gap:8px;padding:4px 2px 18px;margin-bottom:24px;border-bottom:1px solid var(--ash)}
+@media(max-width:720px){.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin-inline:-4px;padding-inline:4px}}
+.tabs button{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:2px solid var(--ash);background:transparent;color:var(--paper);font:600 15px "Work Sans",sans-serif;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.grid{columns:2 380px;column-gap:56px}
-.sec{break-inside:avoid;margin-bottom:40px}
-.sec h3{color:var(--paper);font-size:26px;display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.grid{min-height:320px}
+.sec{margin-bottom:32px}
+.rows{columns:2 340px;column-gap:56px}
+.rows .row{break-inside:avoid}
+.sec h3{color:var(--paper);font-size:30px;display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
 .sec h3 i{font-style:normal;font-family:"Work Sans",sans-serif;font-size:14px;font-weight:500;color:var(--mut)}
 .sec .note{color:var(--mut);font-size:14px;margin:0 0 6px}
 .row{display:flex;align-items:baseline;gap:10px;padding:7px 0}
@@ -238,7 +241,7 @@ footer svg{width:48px;height:48px}
     <div class="top">
       <div>
         <h2 id="menu-h">The full <span>menu</span></h2>
-        <p>Every dish and drink, with prices in Birr. Prices can change, so check with your server.</p>
+        <p>Pick a section below, or search every dish and drink. Prices are in Birr and can change, so check with your server.</p>
       </div>
       <label class="search" for="q">
         <svg viewBox="0 0 24 24" fill="none" stroke="#b9b0a6" stroke-width="2.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5" stroke-linecap="round"/></svg>
@@ -253,7 +256,7 @@ footer svg{width:48px;height:48px}
       <li><button type="button" data-sec="Breakfast"><img src="photos/pancakes-360.webp" width="360" height="640" loading="lazy" alt=""><span>Pancakes<small>Breakfast</small></span></button></li>
       <li><button type="button" data-sec="Mojito"><img src="photos/ginger-mojito-360.webp" width="360" height="640" loading="lazy" alt=""><span>Ginger mojito<small>Mojito</small></span></button></li>
     </ul>
-    <div class="tabs" role="group" aria-label="Menu sections" id="tabs"></div>
+    <div class="tabs" role="group" aria-label="Menu sections. Choose one to see its dishes." id="tabs"></div>
     <div class="grid" id="list"></div>
     <div class="allergy"><span><b>Food allergy?</b> Please tell us before you order.</span><span>For delivery call <b>0904 092 009</b></span></div>
   </div>
@@ -335,31 +338,33 @@ const M=[
  {s:"Extras",g:"Extras",i:[["Enjera",60],["Bread",40],["Egg",50],["Parmesan",100],["Ayib",100],["Tuna",350],["Mayonnaise",50]]},
  {s:"Takeaway",g:"Extras",i:[["Pizza box",75],["Burger box",65],["Takeaway box",65],["Foil",50],["Juice cup",30],["Hot cup",20]]}
 ];
-const tabs=["All","Food","Drinks","Hot drinks","Extras"];
+const tabs=M.map(s=>s.s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=p=>p==null?null:typeof p==="number"?p.toLocaleString("en-US"):p;
-let cur="All";
-try{cur=localStorage.getItem("zg-tab")||"All"}catch(e){}
-if(!tabs.includes(cur))cur="All";
+let cur="Traditional dishes";
+try{cur=localStorage.getItem("zg-sec")||cur}catch(e){}
+if(!tabs.includes(cur))cur="Traditional dishes";
 const tabEl=document.getElementById("tabs"),list=document.getElementById("list"),q=document.getElementById("q");
 const hl=(t,w)=>{const e=esc(t);if(!w)return e;const i=t.toLowerCase().indexOf(w);if(i<0)return e;return esc(t.slice(0,i))+"<mark>"+esc(t.slice(i,i+w.length))+"</mark>"+esc(t.slice(i+w.length))};
 function draw(){
-  tabEl.innerHTML=tabs.map(t=>`<button type="button" aria-pressed="${t===cur}" data-t="${t}">${t}</button>`).join("");
   const w=q.value.trim().toLowerCase();
-  const out=M.filter(s=>cur==="All"||s.g===cur).map(s=>{
+  tabEl.innerHTML=tabs.map(t=>`<button type="button" aria-pressed="${!w&&t===cur}" data-t="${esc(t)}">${esc(t)}</button>`).join("");
+  const out=M.filter(s=>w||s.s===cur).map(s=>{
     const hit=w&&s.s.toLowerCase().includes(w);
     const rows=s.i.filter(([n,,note])=>!w||hit||n.toLowerCase().includes(w)||(note||"").toLowerCase().includes(w));
     if(!rows.length)return"";
-    return `<div class="sec"><h3>${esc(s.s)}<i>${rows.length} item${rows.length>1?"s":""}</i></h3>`+rows.map(([n,p,note])=>{
+    return `<div class="sec"><h3>${esc(s.s)}<i>${rows.length} item${rows.length>1?"s":""}</i></h3><div class="rows">`+rows.map(([n,p,note])=>{
       const f=fmt(p);
-      return `<div class="row"><span class="x" aria-hidden="true"></span><span class="n">${hl(n,w)}${note?`<small>${esc(note)}</small>`:""}</span><span class="d"></span>${f?`<span class="p">${esc(f)} Birr</span>`:`<span class="p ask">Ask your server</span>`}</div>`}).join("")+`</div>`;
+      return `<div class="row"><span class="x" aria-hidden="true"></span><span class="n">${hl(n,w)}${note?`<small>${esc(note)}</small>`:""}</span><span class="d"></span>${f?`<span class="p">${esc(f)} Birr</span>`:`<span class="p ask">Ask your server</span>`}</div>`}).join("")+`</div></div>`;
   }).join("");
+  const on=tabEl.querySelector('[aria-pressed="true"]');if(on&&tabEl.scrollWidth>tabEl.clientWidth)tabEl.scrollLeft=on.offsetLeft-16;
   list.innerHTML=out||`<p class="empty">Nothing on the menu matches “${esc(q.value)}”. Try another word, or call 0904 092 009.</p>`;
 }
-tabEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.t;try{localStorage.setItem("zg-tab",cur)}catch(x){}draw()});
+tabEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.t;q.value="";try{localStorage.setItem("zg-sec",cur)}catch(x){}draw()});
 q.addEventListener("input",draw);
-document.querySelectorAll(".dishes button").forEach(b=>b.addEventListener("click",()=>{cur="All";q.value=b.dataset.sec;draw();tabEl.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})}));
+document.querySelectorAll(".dishes button").forEach(b=>b.addEventListener("click",()=>{cur=b.dataset.sec;q.value="";draw();tabEl.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})}));
 document.querySelector("[data-tab]").addEventListener("click",()=>{cur="Hot drinks";q.value="";draw()});
+document.querySelector("[data-tab]").setAttribute("href","#tabs");
 const copy=(txt,id)=>{const el=document.getElementById(id);navigator.clipboard?.writeText(txt).then(()=>{el.textContent="Copied"},()=>{el.textContent=txt}).catch(()=>{el.textContent=txt});setTimeout(()=>{el.textContent=""},2500)};
 document.getElementById("copyPhone").addEventListener("click",()=>copy("0904092009","cp1"));
 document.getElementById("copyCode").addEventListener("click",()=>copy("2V96+PJ8 Addis Ababa","cp2"));
