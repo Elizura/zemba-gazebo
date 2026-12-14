@@ -12,6 +12,7 @@ The waiter tool and admin site share one Cloudflare Worker (`worker/`), which al
 
 ```
 index.html, .nojekyll       public website (static, no build step)
+photos/                     real photos for the website (stills from the restaurant's TikTok, WebP)
 worker/
   wrangler.toml             Worker settings: receiving account, time limit, database, domains
   public/                   pages the Worker serves

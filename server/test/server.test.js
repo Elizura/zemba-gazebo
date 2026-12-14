@@ -13,6 +13,8 @@ import { migrate, backup } from '../sqlite-d1.js';
 let server, base, db;
 mkdirSync(fileURLToPath(new URL('../../site-test/', import.meta.url)), { recursive: true });
 writeFileSync(fileURLToPath(new URL('../../site-test/index.html', import.meta.url)), '<p>public site</p>');
+mkdirSync(fileURLToPath(new URL('../../site-test/photos/', import.meta.url)), { recursive: true });
+writeFileSync(fileURLToPath(new URL('../../site-test/photos/outside.webp', import.meta.url)), 'RIFF');
 before(async () => {
   db = new DatabaseSync(':memory:');
   migrate(db, fileURLToPath(new URL('../../worker/migrations/', import.meta.url)), () => {});
@@ -40,6 +42,9 @@ test('the public domain gets the website, not the staff app', async () => {
   const home = await raw('/', { headers: { Host: 'zemba.example.com' } });
   assert.equal(home.status, 200);
   assert.match(home.text, /public site/);
+  const photo = await raw('/photos/outside.webp', { headers: { Host: 'zemba.example.com' } });
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers['content-type'], 'image/webp');
   assert.equal((await raw('/api/me', { headers: { Host: 'www.zemba.example.com' } })).status, 404);
   assert.equal((await raw('/admin/', { headers: { Host: 'zemba.example.com' } })).status, 404);
 });

@@ -13,6 +13,7 @@ COPY worker/public worker/public
 COPY worker/migrations worker/migrations
 COPY server/package.json server/sqlite-d1.js server/server.js server/
 COPY index.html site/index.html
+COPY photos site/photos
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]
