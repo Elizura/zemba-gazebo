@@ -43,7 +43,7 @@ export function telebirrRefFromUrl(value) {
 }
 
 /**
- * The Telebirr app's receipt QR is not a link: it is base64 of a small binary (TLV) block
+ * The Telebirr app's receipt QR is not a link: it is base64 of a small (TLV) block, written as hex,
  * in which the 10-character transaction number follows a 0x0A length byte. A QR holding a
  * receipt link or the bare number is accepted too.
  */
@@ -60,6 +60,9 @@ export function telebirrRefFromQr(text) {
   } catch {
     return null;
   }
+  // The real QR is base64 of the block written out as hex text ("8018…000A444C45…"): undo that too.
+  const asText = String.fromCharCode(...bytes);
+  if (/^(?:[0-9a-fA-F]{2})+$/.test(asText)) bytes = Uint8Array.from(asText.match(/../g), (h) => parseInt(h, 16));
   const isRefChar = (b) => (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a);
   for (let i = 0; i + 10 < bytes.length; i++) {
     if (bytes[i] !== 0x0a) continue;

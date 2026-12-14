@@ -448,7 +448,7 @@ test('no QR: the waiter is told to have the customer open the receipt', async ()
 });
 
 // ---- Telebirr ----
-const TB_QR = 'gBgAAgYBApECATGBJAAKRExFMEtFR1lKV2MEGFI='; // the real Telebirr receipt QR payload (txn DLE0KEGYJW)
+const TB_QR = Buffer.from('80180002060102910201318124000A444c45304b4547594a5763041852').toString('base64'); // shape of the real Telebirr QR (txn DLE0KEGYJW)
 function telebirrNow(over = {}) {
   const t = new Date(Date.now() - 60000 + 3 * 3600000); // Addis local time
   const p = (n) => String(n).padStart(2, '0');
@@ -465,6 +465,9 @@ function telebirrNow(over = {}) {
 test('Telebirr QR (base64 TLV) gives the transaction number', async () => {
   const { telebirrRefFromQr } = await import('../src/verify.js');
   assert.equal(telebirrRefFromQr(TB_QR), 'DLE0KEGYJW');
+  // Exactly what the Telebirr app's "Payment QR code" screen holds (scanned from the user's screenshot).
+  assert.equal(telebirrRefFromQr('ODAxODAwMDIwNjAxMDI5MTAyMDEzMTgxMjQwMDBBNDQ0YzQ1MzU0YTU1Mzg1NzU1NGM2MzA0OTY2NQ=='), 'DLE5JU8WUL');
+  assert.equal(telebirrRefFromQr('gBgAAgYBApECATGBJAAKRExFMEtFR1lKV2MEGFI='), 'DLE0KEGYJW', 'raw bytes form too');
   assert.equal(telebirrRefFromQr('https://transactioninfo.ethiotelecom.et/receipt/DLE0KEGYJW'), 'DLE0KEGYJW');
   assert.equal(telebirrRefFromQr('DLE0KEGYJW'), 'DLE0KEGYJW');
   assert.equal(telebirrRefFromQr('https://evil.example/receipt/DLE0KEGYJW'), null);
