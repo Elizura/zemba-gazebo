@@ -72,11 +72,31 @@
 
   // Customer shows the transaction details or the receipt page (no QR): capture the frame and let
   // the server read the Receipt ID / link from it. The receipt is still fetched from CBE, never trusted from the picture.
+  // Look hard for a QR in the picture first: a QR goes straight to CBE in about a second,
+  // while reading a photo with AI at links.et can take close to a minute.
+  function findQr(canvas) {
+    const tries = [[1, 0, 0, 1], [0.6, 0.2, 0.2, 1], [0.6, 0.2, 0.2, 2]]; // whole picture, centre crop, centre crop enlarged
+    for (const [frac, fx, fy, zoom] of tries) {
+      const sw = Math.round(canvas.width * frac), sh = Math.round(canvas.height * frac);
+      const c = document.createElement('canvas');
+      c.width = Math.min(1600, sw * zoom); c.height = Math.round(sh * c.width / sw);
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(canvas, Math.round(canvas.width * fx), Math.round(canvas.height * fy), sw, sh, 0, 0, c.width, c.height);
+      const code = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+      if (code && code.data) return code.data;
+    }
+    return null;
+  }
+
   function sendImage(canvas) {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
-    if (code && code.data) return onQr(code.data);
-    verify({ image: canvas.toDataURL('image/jpeg', 0.88) });
+    const qr = findQr(canvas);
+    if (qr) return onQr(qr);
+    // Smaller upload, still sharp enough to read a Receipt ID.
+    const scale = Math.min(1, 1280 / Math.max(canvas.width, canvas.height));
+    const out = document.createElement('canvas');
+    out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
+    out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
+    verify({ image: out.toDataURL('image/jpeg', 0.82) });
   }
 
   $('snapBtn').onclick = () => {
@@ -157,7 +177,7 @@
     busy = true; captured = c;
     $('retryBtn').hidden = true;
     $('scanBtn').disabled = true;
-    status(c.image ? '<b>Reading the screen…</b> then checking with CBE' : '<b>Receipt found.</b> Checking with CBE…');
+    status(c.image ? '<b>No QR found, reading the screen…</b> This can take up to a minute. Tip: a QR is much faster.' : '<b>Receipt found.</b> Checking with CBE…');
     const box = $('result');
     box.style.display = 'none';
     try {

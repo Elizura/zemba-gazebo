@@ -408,7 +408,7 @@ test('a timeout says so, is logged for the admin, and is not retried automatical
   assert.equal(res.status, 503);
   const body = await res.json();
   assert.equal(body.kind, 'timeout');
-  assert.match(body.error, /did not answer within 40 seconds/);
+  assert.match(body.error, /within 40 seconds/);
   assert.equal(n, 1);
   const a = env.DB.raw.prepare("SELECT actor, detail FROM audit_log WHERE action = 'verify_service_error'").get();
   assert.equal(a.actor, 'waiter:Yosef');

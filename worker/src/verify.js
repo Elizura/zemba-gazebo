@@ -51,8 +51,10 @@ class ServiceError extends Error {
 }
 
 const FIRST_CALL_TIMEOUT_MS = 40000; // links.et holds the request up to waitMs while CBE answers
+// Reading a photo (links.et's AI finds the Receipt ID, then asks CBE) is much slower than a QR link.
+const IMAGE_CALL_TIMEOUT_MS = 80000;
 const LINKS_WAIT_MS = 25000;
-const TOTAL_BUDGET_MS = 55000; // first call + polling, before telling the waiter to try again
+const TOTAL_BUDGET_MS = 85000; // first call + polling, before telling the waiter to try again
 
 function log(fields) {
   console.log(JSON.stringify({ evt: 'links', ...fields }));
@@ -66,7 +68,12 @@ async function fetchJson(url, init, timeoutMs, label) {
   } catch (e) {
     const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
     log({ call: label, error: timedOut ? 'timeout' : 'network', cause: String(e?.cause?.code || e?.message || e).slice(0, 120), ms: Date.now() - t0 });
-    if (timedOut) throw new ServiceError('timeout', `The bank did not answer within ${Math.round(timeoutMs / 1000)} seconds`, label);
+    if (timedOut) {
+      const what = label.includes('verify-image')
+        ? `Reading the photo took longer than ${Math.round(timeoutMs / 1000)} seconds at the verification service (links.et)`
+        : `No answer from the verification service (links.et) or CBE within ${Math.round(timeoutMs / 1000)} seconds`;
+      throw new ServiceError('timeout', what, label);
+    }
     throw new ServiceError('network', 'Could not reach the verification service', String(e?.cause?.code || e?.message || ''));
   }
   const text = await res.text();
@@ -86,14 +93,15 @@ async function linksCall(env, path, body, idempotencyKey) {
   const started = Date.now();
   const headers = { 'Content-Type': 'application/json', 'x-api-key': env.LINKS_API_KEY, 'Idempotency-Key': idempotencyKey };
   const init = { method: 'POST', headers, body: JSON.stringify({ ...body, waitMs: LINKS_WAIT_MS }) };
+  const timeoutMs = path === '/api/verify-image' ? IMAGE_CALL_TIMEOUT_MS : FIRST_CALL_TIMEOUT_MS;
   let first;
   try {
-    first = await fetchJson(LINKS_BASE + path, init, FIRST_CALL_TIMEOUT_MS, path);
+    first = await fetchJson(LINKS_BASE + path, init, timeoutMs, path);
   } catch (e) {
     // A dropped connection is retried once; a timeout is not (the waiter already waited).
     if (!(e instanceof ServiceError) || e.kind !== 'network') throw e;
     await new Promise((r) => setTimeout(r, 1000));
-    first = await fetchJson(LINKS_BASE + path, init, FIRST_CALL_TIMEOUT_MS, path + ' (retry)');
+    first = await fetchJson(LINKS_BASE + path, init, timeoutMs, path + ' (retry)');
   }
   let data = first.data;
   // Slow bank: links.et answers 202 and we poll its status URL until done.
