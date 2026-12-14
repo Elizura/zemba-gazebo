@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b2">
-<link rel="stylesheet" href="/admin/admin.css?v=b2">
+<link rel="stylesheet" href="/app.css?v=b3">
+<link rel="stylesheet" href="/admin/admin.css?v=b3">
 </head>
 <body class="admin">
 <main>
@@ -85,6 +85,7 @@
 
     <section class="card tab" id="tab-breakdown" hidden>
       <div class="cols">
+        <div><h2>By payment method</h2><div id="bMethod"></div></div>
         <div><h2>By day</h2><div id="bDay"></div></div>
         <div><h2>By waiter</h2><div id="bWaiter"></div></div>
         <div><h2>By table</h2><div id="bTable"></div></div>
@@ -96,7 +97,7 @@
     <section class="card tab" id="tab-settings" hidden>
       <div class="cols">
         <div>
-          <h2>Receiving account</h2>
+          <h2>CBE receiving account</h2>
           <p class="muted">The restaurant's CBE account that customers pay into. A receipt is accepted only if it was paid to this account. Type the name exactly as CBE shows it on a receipt.</p>
           <form id="recvForm" autocomplete="off">
             <label for="recvName">Account name (exactly as on the CBE receipt)</label>
@@ -107,6 +108,14 @@
             <input id="recvAge" type="number" min="0" max="1440" step="1" required>
             <button class="btn" type="submit">Save receiving account</button>
             <div class="err" id="recvMsg"></div>
+          </form>
+          <h2 class="mt">Telebirr</h2>
+          <p class="muted">The restaurant's Telebirr account. Type the name exactly as it shows on a Telebirr receipt. Leave it empty to stop accepting Telebirr.</p>
+          <form id="tbForm" autocomplete="off">
+            <label for="tbName">Telebirr account name</label>
+            <input id="tbName" type="text" maxlength="100" placeholder="Name on the Telebirr receipt">
+            <button class="btn" type="submit">Save Telebirr account</button>
+            <div class="err" id="tbMsg"></div>
           </form>
         </div>
         <div>
@@ -149,6 +158,6 @@
   <div id="dBody"></div>
 </dialog>
 
-<script src="/admin/admin.js?v=b2"></script>
+<script src="/admin/admin.js?v=b3"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ function to24(hour, ampm) {
 
 /**
  * Parse a bank payment time. Times without a zone are Addis Ababa local time.
- * Handles ISO 8601, "12/10/2026, 5:34:00 PM" and "Dec 10, 2026, 5:34 PM".
+ * Handles ISO 8601, "14-12-2026 18:48:05" (Telebirr), "12/10/2026, 5:34:00 PM" and "Dec 10, 2026, 5:34 PM".
  * Returns a Date or null.
  */
 export function parsePaymentDate(value) {
@@ -29,6 +29,10 @@ export function parsePaymentDate(value) {
     if (m[7]) return new Date(Date.parse(s.replace(' ', 'T')));
     return fromEat(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
   }
+
+  // Telebirr: "14-12-2026 18:48:05" (day first).
+  m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) return fromEat(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0));
 
   m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
   if (m) return fromEat(+m[3], +m[1] - 1, +m[2], to24(+m[4], m[7]), +m[5], +(m[6] || 0));

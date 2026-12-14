@@ -36,13 +36,14 @@ async function summary(env, range) {
   const db = env.DB;
   const where = 'WHERE business_day BETWEEN ? AND ?';
   const b = [range.from, range.to];
-  const [totals, byDay, byWaiter, byTable, byHour, byReason] = await Promise.all([
+  const [totals, byDay, byWaiter, byTable, byHour, byReason, byMethod] = await Promise.all([
     db.prepare(`SELECT ${VERIFIED_SUMS} FROM payments ${where}`).bind(...b).first(),
     db.prepare(`SELECT business_day AS day, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY business_day ORDER BY business_day`).bind(...b).all(),
     db.prepare(`SELECT COALESCE(waiter_name, '(no name)') AS waiter, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY 1 ORDER BY total_cents DESC`).bind(...b).all(),
     db.prepare(`SELECT table_no AS table_no, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY table_no ORDER BY total_cents DESC`).bind(...b).all(),
     db.prepare(`SELECT CAST(strftime('%H', created_at, '+3 hours') AS INTEGER) AS hour, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY 1 ORDER BY 1`).bind(...b).all(),
     db.prepare(`SELECT reason_code AS code, COUNT(*) AS count FROM payments ${where} AND status = 'rejected' GROUP BY reason_code ORDER BY count DESC`).bind(...b).all(),
+    db.prepare(`SELECT method, ${VERIFIED_SUMS} FROM payments ${where} GROUP BY method ORDER BY total_cents DESC`).bind(...b).all(),
   ]);
   return {
     range,
@@ -52,10 +53,11 @@ async function summary(env, range) {
     byTable: byTable.results,
     byHour: byHour.results,
     byReason: byReason.results,
+    byMethod: byMethod.results,
   };
 }
 
-const LIST_COLS = 'id, created_at, business_day, status, reasons, reason_code, table_no, note, waiter_name, bill_cents, amount_cents, reference, payer_name, payer_account, receiver_name, receiver_account, paid_at, receipt_url';
+const LIST_COLS = 'id, created_at, business_day, method, status, reasons, reason_code, table_no, note, waiter_name, bill_cents, amount_cents, reference, payer_name, payer_account, receiver_name, receiver_account, paid_at, receipt_url';
 
 function paymentFilters(url, range) {
   const where = ['business_day BETWEEN ? AND ?'];
@@ -109,13 +111,13 @@ function csvCell(v) {
 async function exportCsv(env, url, range) {
   const { sql, binds } = paymentFilters(url, range);
   const { results } = await env.DB.prepare(`SELECT ${LIST_COLS} FROM payments ${sql} ORDER BY created_at`).bind(...binds).all();
-  const head = ['id', 'scanned_at_utc', 'business_day', 'status', 'reason', 'waiter', 'table', 'bill_etb', 'paid_etb', 'reference', 'payer', 'payer_account', 'receiver', 'receiver_account', 'paid_at_utc', 'receipt_url', 'note'];
+  const head = ['id', 'scanned_at_utc', 'business_day', 'method', 'status', 'reason', 'waiter', 'table', 'bill_etb', 'paid_etb', 'reference', 'payer', 'payer_account', 'receiver', 'receiver_account', 'paid_at_utc', 'receipt_url', 'note'];
   const etb = (c) => (c == null ? '' : (c / 100).toFixed(2));
   const lines = [head.join(',')];
   for (const p of results) {
     let reason = '';
     try { reason = p.reasons ? JSON.parse(p.reasons).map((r) => r.message).join(' ') : ''; } catch { reason = p.reason_code || ''; }
-    lines.push([p.id, p.created_at, p.business_day, p.status, reason, p.waiter_name, p.table_no, etb(p.bill_cents), etb(p.amount_cents), p.reference, p.payer_name, p.payer_account, p.receiver_name, p.receiver_account, p.paid_at, p.receipt_url, p.note].map(csvCell).join(','));
+    lines.push([p.id, p.created_at, p.business_day, p.method, p.status, reason, p.waiter_name, p.table_no, etb(p.bill_cents), etb(p.amount_cents), p.reference, p.payer_name, p.payer_account, p.receiver_name, p.receiver_account, p.paid_at, p.receipt_url, p.note].map(csvCell).join(','));
   }
   return new Response('﻿' + lines.join('\r\n') + '\r\n', {
     headers: {
@@ -148,6 +150,7 @@ export async function handleAdmin(request, env, cfg, session, url) {
         receiverName: cfg.receiverName,
         receiverAccount: cfg.receiverAccount || null,
         receiverAccountLast4: cfg.receiverAccountLast4,
+        telebirrName: cfg.telebirrName || null,
         maxAgeMinutes: cfg.maxAgeMinutes,
         dayStartHour: cfg.dayStartHour,
         fromAdmin: cfg.fromAdmin,
@@ -216,6 +219,20 @@ export async function handleAdmin(request, env, cfg, session, url) {
     const last = await env.DB.prepare("SELECT receiver_name, receiver_account FROM payments WHERE status = 'verified' AND receiver_account IS NOT NULL ORDER BY id DESC LIMIT 1").first();
     const lastDigits = last ? (String(last.receiver_account).match(/(\d+)\s*$/) || [])[1] : null;
     const warning = lastDigits && !account.endsWith(lastDigits) ? `The last verified payment went to an account ending ${lastDigits}, not ${account.slice(-4)}. Check the number.` : null;
+    return json({ ok: true, warning });
+  }
+
+  if (path === '/telebirr' && method === 'POST') {
+    const body = await readJson(request);
+    const name = typeof body.name === 'string' ? body.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
+    if (name && (name.length < 2 || name.length > 100 || /[<>]/.test(name))) throw new HttpError(400, 'Enter the Telebirr account name exactly as it shows on a Telebirr receipt.');
+    const before = cfg.telebirrName || 'off';
+    await setSetting(env.DB, 'telebirr_name', name);
+    await audit(env.DB, { actor: 'admin', action: 'telebirr_changed', detail: `${before} -> ${name || 'off'}`, ip });
+    // Warn if a verified Telebirr payment went to a different name.
+    const last = await env.DB.prepare("SELECT receiver_name FROM payments WHERE status = 'verified' AND method = 'telebirr' ORDER BY id DESC LIMIT 1").first();
+    const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const warning = name && last && norm(last.receiver_name) !== norm(name) ? `The last verified Telebirr payment went to "${last.receiver_name}". Check the spelling.` : null;
     return json({ ok: true, warning });
   }
 

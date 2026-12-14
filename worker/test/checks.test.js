@@ -89,10 +89,18 @@ test('rejects non-completed status', () => {
   assert.deepEqual(out.reasons.map((x) => x.code), ['not_completed']);
 });
 
-test('rejects non-CBE receipts', () => {
-  const r = sample({ source: 'telebirr-html' });
-  r.providerKey = 'telebirr';
+test('rejects receipts from other providers, and Telebirr while it is not set up', () => {
+  const r = sample({ source: 'awash-html' });
+  r.providerKey = 'awash';
   assert.deepEqual(evaluate({ result: r, billCents: 100, scannedAt: at('2026-12-10T14:35:00Z'), config: cfg }).reasons.map((x) => x.code), ['not_cbe']);
+  const t = sample({ source: 'telebirr-html' });
+  t.providerKey = 'telebirr';
+  assert.deepEqual(evaluate({ result: t, billCents: 100, scannedAt: at('2026-12-10T14:35:00Z'), config: cfg }).reasons.map((x) => x.code), ['telebirr_off']);
+});
+
+test('Telebirr date "14-12-2026 18:48:05" is Addis time', async () => {
+  const { parsePaymentDate } = await import('../src/time.js');
+  assert.equal(parsePaymentDate('14-12-2026 18:48:05').toISOString(), '2026-12-14T15:48:05.000Z');
 });
 
 test('rejects already-used receipt', () => {

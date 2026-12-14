@@ -1,6 +1,6 @@
 // Receipt verification: ask links.et for the real CBE receipt, run the checks,
 // record the scan. The receipt link and raw data stay on the server.
-import { evaluate, toCents } from './checks.js';
+import { evaluate, toCents, methodOf } from './checks.js';
 import { businessDay } from './time.js';
 import { HttpError, readJson, clientIp } from './http.js';
 import { hit, audit } from './db.js';
@@ -25,6 +25,55 @@ export function cleanReceiptUrl(value) {
   } catch {
     return null;
   }
+}
+
+const TELEBIRR_HOST = 'transactioninfo.ethiotelecom.et';
+const TELEBIRR_REF = /^[A-Z0-9]{8,14}$/;
+
+/** A Telebirr transaction number from a receipt link https://transactioninfo.ethiotelecom.et/receipt/<REF>. */
+export function telebirrRefFromUrl(value) {
+  try {
+    const u = new URL(String(value ?? '').trim());
+    if (u.protocol !== 'https:' || u.hostname !== TELEBIRR_HOST || u.port || u.username || u.password) return null;
+    const m = u.pathname.match(/^\/receipt\/([A-Za-z0-9]{8,14})\/?$/);
+    return m ? m[1].toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Telebirr app's receipt QR is not a link: it is base64 of a small binary (TLV) block
+ * in which the 10-character transaction number follows a 0x0A length byte. A QR holding a
+ * receipt link or the bare number is accepted too.
+ */
+export function telebirrRefFromQr(text) {
+  const s = String(text ?? '').trim();
+  if (!s || s.length > 1000) return null;
+  const fromUrl = telebirrRefFromUrl(s);
+  if (fromUrl) return fromUrl;
+  if (/^[A-Z0-9]{10}$/.test(s)) return s;
+  if (!/^[A-Za-z0-9+/_-]+=*$/.test(s)) return null;
+  let bytes;
+  try {
+    bytes = Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  const isRefChar = (b) => (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a);
+  for (let i = 0; i + 10 < bytes.length; i++) {
+    if (bytes[i] !== 0x0a) continue;
+    const run = bytes.slice(i + 1, i + 11);
+    if (run.length === 10 && run.every(isRefChar) && !(i + 11 < bytes.length && isRefChar(bytes[i + 11]))) {
+      return String.fromCharCode(...run);
+    }
+  }
+  return null;
+}
+
+/** Receipt link worth keeping for the admin: CBE's, or Telebirr's own receipt page. */
+function keepableUrl(value) {
+  return cleanReceiptUrl(value) || (telebirrRefFromUrl(value) ? String(value).trim() : null);
 }
 
 export function cleanTable(value) {
@@ -134,19 +183,24 @@ export async function handleVerify(request, env, cfg, session) {
   if (!tableNo) throw new HttpError(400, 'Enter the table number (letters and numbers, up to 20).');
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) || null : null;
 
-  const expect = { receiverName: cfg.receiverName, amount: billCents / 100 };
   let receiptUrl = null;
   let call;
   try {
-    // Only the QR on CBE's receipt is accepted: the app's "Transaction detail" screen has no QR,
-    // and the customer gets the receipt (with its QR) by tapping "View receipt".
+    // One QR scan. CBE receipts carry a link; the Telebirr app's QR carries the transaction number.
     receiptUrl = cleanReceiptUrl(body.receiptUrl);
-    if (!receiptUrl) {
-      throw new HttpError(400, body.receiptUrl
-        ? 'That QR code is not a CBE receipt.'
-        : 'No receipt QR found. Ask the customer to tap "View receipt" and show the QR.');
+    const telebirrRef = receiptUrl ? null : telebirrRefFromUrl(body.receiptUrl) || telebirrRefFromQr(body.qr);
+    if (receiptUrl) {
+      const expect = { receiverName: cfg.receiverName, amount: billCents / 100 };
+      call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
+    } else if (telebirrRef) {
+      if (!cfg.telebirrName) throw new HttpError(400, 'Telebirr is not set up yet. Ask the manager to add the Telebirr account name on the admin page.');
+      const expect = { receiverName: cfg.telebirrName, amount: billCents / 100 };
+      call = await linksCall(env, '/api/verify', { reference: telebirrRef, expect }, await idemKey(session, 'telebirr:' + telebirrRef, billCents));
+    } else {
+      throw new HttpError(400, body.receiptUrl || body.qr
+        ? 'That QR is not a CBE or Telebirr receipt.'
+        : 'No receipt QR found. Ask the customer to open the receipt in the CBE or Telebirr app and show the QR.');
     }
-    call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
   } catch (e) {
     if (e instanceof ServiceError) {
       await audit(env.DB, { actor: `waiter:${session.waiter_name}`, action: 'verify_service_error', detail: `${e.kind}${e.detail ? ' ' + e.detail : ''}; table ${tableNo}`, ip: clientIp(request) });
@@ -161,19 +215,25 @@ export async function handleVerify(request, env, cfg, session) {
   const code = call.data?.code || call.data?.error?.code;
   // 502 with a JSON answer is links.et saying the bank had no valid receipt: that is a "no",
   // not an outage, so it is recorded and shown as not accepted.
-  const bankSaidNo = call.httpStatus === 502 && call.data && call.data.ok === false && code !== 'detection_failed';
+  // Telebirr's server sometimes drops requests in the afternoon/evening: links.et then reports
+  // "This operation was aborted", which means try again, not "no such receipt".
+  const upstreamGlitch = /abort|timed? ?out|ETIMEDOUT|ECONNRESET|socket hang up/i.test(String(call.data?.error?.message || call.data?.error || ''));
+  const bankSaidNo = call.httpStatus === 502 && call.data && call.data.ok === false && code !== 'detection_failed' && !upstreamGlitch;
   if (SERVICE_ERRORS.has(code) || call.httpStatus === 401 || call.httpStatus === 403 || (call.httpStatus >= 500 && !bankSaidNo)) {
     console.error('links.et service error', call.httpStatus, code);
-    throw new HttpError(503, `Verification service problem (${code || call.httpStatus}). Try again, or tell the manager.`, { serviceError: true });
+    throw new HttpError(503, upstreamGlitch
+      ? 'The bank did not answer in time. Tap Try again in a few seconds: the same receipt is safe to check again.'
+      : `Verification service problem (${code || call.httpStatus}). Try again, or tell the manager.`, { serviceError: true });
   }
 
-  const ref = result?.receipt?.reference || result?.receipt?.vatReceiptNo || null;
+  const ref = result?.receipt?.reference || result?.receipt?.receiptNo || result?.receipt?.vatReceiptNo || null;
   const already = ref ? await env.DB.prepare("SELECT table_no, created_at FROM payments WHERE reference = ? AND status = 'verified'").bind(ref).first() : null;
   const outcome = evaluate({ result, billCents, scannedAt, config: cfg, alreadyVerified: already });
   const r = outcome.receipt || {};
   const row = {
     created_at: scannedAt.toISOString(),
     business_day: day,
+    method: methodOf(result) || (receiptUrl ? 'cbe' : 'telebirr'),
     status: outcome.ok ? 'verified' : 'rejected',
     reasons: outcome.ok ? null : JSON.stringify(outcome.reasons),
     reason_code: outcome.ok ? null : outcome.reasons[0]?.code || 'unknown',
@@ -189,7 +249,7 @@ export async function handleVerify(request, env, cfg, session) {
     receiver_name: r.receiverName ?? null,
     receiver_account: r.receiverAccount ?? null,
     paid_at: r.paidAt && !Number.isNaN(r.paidAt.getTime()) ? r.paidAt.toISOString() : null,
-    receipt_url: receiptUrl || cleanReceiptUrl(result?.resolvedUrl) || null,
+    receipt_url: receiptUrl || keepableUrl(result?.resolvedUrl) || null,
     receipt_json: result?.receipt ? JSON.stringify({ ...result.receipt, fetchedAt: result.fetchedAt ?? null }) : null,
   };
 

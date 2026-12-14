@@ -1,4 +1,4 @@
-// Waiter tool: log in, fill table + bill, scan the CBE receipt QR; verification starts by itself.
+// Waiter tool: log in, fill table + bill, scan the CBE or Telebirr receipt QR; verification starts by itself.
 (() => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,7 +51,7 @@
     } catch (err) { $('loginErr').textContent = err.message; }
   };
 
-  // ---- Capture: live camera pointed at the QR on the CBE receipt. Nothing else is accepted. ----
+  // ---- Capture: live camera pointed at the receipt QR (CBE or Telebirr). Nothing else is accepted. ----
   function status(text) {
     $('got').style.display = text ? 'block' : 'none';
     $('got').innerHTML = text || '';
@@ -91,7 +91,8 @@
         canvas.width = w; canvas.height = h;
         ctx.drawImage(video, 0, 0, w, h);
         const code = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
-        if (code && code.data) return onQr(code.data);
+        // A QR holding raw bytes (not text) is passed on as base64 so the server can read it.
+        if (code && (code.data || code.binaryData?.length)) return onQr(/^[\x20-\x7e]+$/.test(code.data) ? code.data : btoa(String.fromCharCode(...code.binaryData)));
       }
       setTimeout(tick, 150);
     };
@@ -103,11 +104,13 @@
   function onQr(text) {
     stopScan();
     if (navigator.vibrate) navigator.vibrate(80);
-    if (!/^https:\/\/(mbreciept|apps|mb)\.cbe\.com\.et\//i.test(text)) {
-      $('payErr').textContent = 'That QR is not a CBE receipt. Only CBE payments are accepted.';
+    // CBE receipts carry a link; the Telebirr app's QR carries the transaction number. The server reads both.
+    if (/^https:\/\/(mbreciept|apps|mb)\.cbe\.com\.et\//i.test(text) || /^https:\/\/transactioninfo\.ethiotelecom\.et\//i.test(text)) return verify({ receiptUrl: text });
+    if (/^https?:\/\//i.test(text) || text.length > 1000) {
+      $('payErr').textContent = 'That QR is not a CBE or Telebirr receipt.';
       return;
     }
-    verify({ receiptUrl: text });
+    verify({ qr: text });
   }
 
   $('retryBtn').onclick = () => { if (captured) verify(captured); };
@@ -118,7 +121,7 @@
     busy = true; captured = c;
     $('retryBtn').hidden = true;
     $('scanBtn').disabled = true;
-    status('<b>Receipt found.</b> Checking with CBE…');
+    status(`<b>Receipt found.</b> Checking with ${c.qr || /ethiotelecom/i.test(c.receiptUrl || '') ? 'Telebirr' : 'CBE'}…`);
     const box = $('result');
     box.style.display = 'none';
     try {
@@ -140,7 +143,7 @@
       box.innerHTML = `<h2>Could not check</h2><div>${esc(err.message)}</div>`;
       status('');
       // Network or service trouble: keep the scan so the waiter can retry without rescanning.
-      // A bad request (wrong table/bill, not a CBE QR) needs a fix, not a retry.
+      // A bad request (wrong table/bill, not a receipt QR) needs a fix, not a retry.
       if (!err.status || err.status >= 500 || err.status === 429) $('retryBtn').hidden = false;
       else captured = null;
     } finally {

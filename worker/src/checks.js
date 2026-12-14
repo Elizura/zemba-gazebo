@@ -36,11 +36,39 @@ function accountMatches(masked, last4) {
 
 const CBE_SOURCES = new Set(['mb-json', 'cbe-pdf']);
 
-/** Pull the fields we use out of a links.et verify response. */
+/** 'cbe', 'telebirr' or null, from a links.et verify response. */
+export function methodOf(result) {
+  const src = String(result?.receipt?.source || '');
+  const key = String(result?.providerKey || '').toLowerCase();
+  if (CBE_SOURCES.has(src) || key === 'cbe') return 'cbe';
+  if (src.startsWith('telebirr') || key === 'telebirr') return 'telebirr';
+  return null;
+}
+
+/** Pull the fields we use out of a links.et verify response (CBE or Telebirr). */
 export function readReceipt(result) {
   const r = (result && result.receipt) || {};
+  const method = methodOf(result);
+  if (method === 'telebirr') {
+    return {
+      method,
+      source: r.source || null,
+      status: r.transactionStatus ?? null,
+      reference: r.receiptNo || null,
+      payerName: r.payerName || null,
+      payerAccount: r.payerTelebirrNo || null,
+      receiverName: r.creditedPartyName || null,
+      receiverAccount: r.creditedPartyAccountNo || null,
+      toBankAccount: r.bankAccountNumber || null,
+      // What the restaurant received, after Telebirr's fee (totalPaidAmount includes the fee).
+      amountCents: toCents(r.settledAmount),
+      rawDate: r.paymentDate ?? null,
+      paidAt: parsePaymentDate(r.paymentDate),
+    };
+  }
   const rawDate = r.paymentDate ?? r.processingDate ?? null;
   return {
+    method,
     source: r.source || null,
     status: r.status ?? null,
     reference: r.reference || r.vatReceiptNo || null,
@@ -55,7 +83,7 @@ export function readReceipt(result) {
 }
 
 /**
- * Decide whether a links.et result is an acceptable CBE payment to us.
+ * Decide whether a links.et result is an acceptable CBE or Telebirr payment to us.
  * Returns { ok, reasons: [{code, message}], receipt, tipCents }.
  */
 export function evaluate({ result, billCents, scannedAt, config, alreadyVerified = null }) {
@@ -64,14 +92,17 @@ export function evaluate({ result, billCents, scannedAt, config, alreadyVerified
 
   if (!result || result.ok !== true) {
     const err = result && (result.error?.message || result.error || result.code);
-    fail('not_found', `CBE could not confirm this receipt${err ? ` (${typeof err === 'string' ? err : JSON.stringify(err)})` : ''}.`);
+    fail('not_found', `The bank could not confirm this receipt${err ? ` (${typeof err === 'string' ? err : JSON.stringify(err)})` : ''}.`);
     return { ok: false, reasons, receipt: null, tipCents: 0 };
   }
 
   const receipt = readReceipt(result);
-  const isCbe = CBE_SOURCES.has(receipt.source) || String(result.providerKey || '').toLowerCase() === 'cbe';
-  if (!isCbe) {
-    fail('not_cbe', 'Only CBE receipts are accepted.');
+  if (!receipt.method) {
+    fail('not_cbe', 'Only CBE and Telebirr receipts are accepted.');
+    return { ok: false, reasons, receipt, tipCents: 0 };
+  }
+  if (receipt.method === 'telebirr' && !config.telebirrName) {
+    fail('telebirr_off', 'Telebirr is not set up yet. The manager adds the Telebirr account name on the admin page.');
     return { ok: false, reasons, receipt, tipCents: 0 };
   }
 
@@ -79,10 +110,17 @@ export function evaluate({ result, billCents, scannedAt, config, alreadyVerified
     fail('not_completed', `Payment status is ${receipt.status}, not COMPLETED.`);
   }
 
-  const nameOk = namesMatch(receipt.receiverName, config.receiverName);
-  const acctOk = accountMatches(receipt.receiverAccount, config.receiverAccountLast4);
-  if (!nameOk || !acctOk || result.receiverCheck?.match === false) {
-    fail('wrong_receiver', `Paid to ${receipt.receiverName || 'unknown'} (${receipt.receiverAccount || 'no account'}), not ${config.receiverName}.`);
+  if (receipt.method === 'telebirr') {
+    const nameOk = namesMatch(receipt.receiverName, config.telebirrName);
+    if (!nameOk || receipt.toBankAccount || result.receiverCheck?.match === false) {
+      fail('wrong_receiver', `Paid to ${receipt.receiverName || 'unknown'}${receipt.receiverAccount ? ` (${receipt.receiverAccount})` : ''}${receipt.toBankAccount ? ` (bank account ${receipt.toBankAccount})` : ''}, not ${config.telebirrName}.`);
+    }
+  } else {
+    const nameOk = namesMatch(receipt.receiverName, config.receiverName);
+    const acctOk = accountMatches(receipt.receiverAccount, config.receiverAccountLast4);
+    if (!nameOk || !acctOk || result.receiverCheck?.match === false) {
+      fail('wrong_receiver', `Paid to ${receipt.receiverName || 'unknown'} (${receipt.receiverAccount || 'no account'}), not ${config.receiverName}.`);
+    }
   }
 
   if (receipt.amountCents == null) {
@@ -110,7 +148,7 @@ export function evaluate({ result, billCents, scannedAt, config, alreadyVerified
   }
 
   if (!receipt.reference) {
-    fail('no_reference', 'Receipt has no FT reference.');
+    fail('no_reference', 'Receipt has no reference number.');
   } else if (alreadyVerified) {
     fail('duplicate', `This receipt (${receipt.reference}) was already used${alreadyVerified.table_no ? ` for table ${alreadyVerified.table_no}` : ''} at ${eatClock(new Date(alreadyVerified.created_at))}.`);
   }
@@ -124,6 +162,7 @@ const num = (v, fallback) => (v == null || v === '' || !Number.isFinite(Number(v
 export function configFromEnv(env) {
   return {
     receiverName: env.RECEIVER_NAME || 'Zemba Gazebo Plc',
+    telebirrName: env.TELEBIRR_NAME || null, // Telebirr is off until the admin sets the name
     receiverAccountLast4: String(env.RECEIVER_ACCOUNT_LAST4 || '6348'),
     maxAgeMinutes: num(env.MAX_AGE_MINUTES, 5),
     maxFutureMinutes: num(env.MAX_FUTURE_MINUTES, 2),
@@ -137,6 +176,7 @@ export function applySettings(cfg, settings) {
   const out = { ...cfg };
   const acct = settings.receiver_account;
   if (settings.receiver_name) out.receiverName = settings.receiver_name;
+  out.telebirrName = settings.telebirr_name || cfg.telebirrName || null;
   if (acct && /^\d{8,20}$/.test(acct)) {
     out.receiverAccount = acct;
     out.receiverAccountLast4 = acct.slice(-4);

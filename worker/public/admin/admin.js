@@ -8,9 +8,10 @@
   const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '');
   const REASONS = {
     duplicate: 'Receipt already used', too_old: 'Older than the time limit', wrong_receiver: 'Paid to someone else', amount_short: 'Paid less than the bill',
-    not_completed: 'Payment not completed', not_cbe: 'Not a CBE receipt', not_found: 'CBE could not confirm it', no_time: 'No payment time', no_amount: 'No amount',
+    not_completed: 'Payment not completed', not_cbe: 'Not a CBE or Telebirr receipt', not_found: 'Bank could not confirm it', telebirr_off: 'Telebirr not set up', no_time: 'No payment time', no_amount: 'No amount',
     no_reference: 'No FT reference', future_time: 'Payment time in the future', unknown: 'Other',
   };
+  const METHODS = { cbe: 'CBE', telebirr: 'Telebirr' };
   const PAGE = 50;
   let today = null;
   let offset = 0;
@@ -35,11 +36,13 @@
     const src = (admin) => admin ? '<span class="muted">(set here)</span>' : '<span class="muted">(default)</span>';
     $('settings').innerHTML = `<p>Paid to: <b>${esc(s.receiverName)}</b> ${src(s.fromAdmin && s.fromAdmin.name)}</p>`
       + `<p>Account: <b>${s.receiverAccount ? esc(s.receiverAccount) : 'ending ' + esc(s.receiverAccountLast4)}</b> ${src(s.fromAdmin && s.fromAdmin.account)}</p>`
+      + `<p>Telebirr: ${s.telebirrName ? `<b>${esc(s.telebirrName)}</b>` : '<b class="warnText">not accepted</b> (no account name set)'}</p>`
       + `<p>Time limit: ${s.maxAgeMinutes > 0 ? `<b>${esc(s.maxAgeMinutes)} minutes</b> between payment and scan` : '<b class="warnText">OFF (test mode)</b>'} ${src(s.fromAdmin && s.fromAdmin.maxAge)}</p>`
       + `<p>Days start at ${esc(s.dayStartHour)}:00 Addis time.</p>`;
     $('recvName').value = s.receiverName || '';
     $('recvAcct').value = s.receiverAccount || '';
     $('recvAge').value = s.maxAgeMinutes;
+    $('tbName').value = s.telebirrName || '';
     $('testBanner').hidden = s.maxAgeMinutes > 0;
   }
   $('recvForm').onsubmit = async (e) => {
@@ -53,6 +56,18 @@
       showSettings(me.settings);
       msg.className = r.warning ? 'err' : 'ok-msg';
       msg.textContent = r.warning ? `Saved, but check: ${r.warning}` : 'Saved. New scans use this account now.';
+    } catch (err) { msg.textContent = err.message; }
+  };
+
+  $('tbForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $('tbMsg');
+    msg.className = 'err'; msg.textContent = '';
+    try {
+      const r = await api('/api/admin/telebirr', { method: 'POST', body: JSON.stringify({ name: $('tbName').value }) });
+      showSettings((await api('/api/admin/me')).settings);
+      msg.className = r.warning ? 'err' : 'ok-msg';
+      msg.textContent = r.warning ? `Saved, but check: ${r.warning}` : ($('tbName').value.trim() ? 'Saved. Telebirr receipts are accepted now.' : 'Saved. Telebirr is turned off.');
     } catch (err) { msg.textContent = err.message; }
   };
 
@@ -126,6 +141,7 @@
       $('tOver').textContent = etb(t.over_cents);
       $('tRejected').textContent = n(t.rejected);
       $('tDup').textContent = n(t.duplicates);
+      $('bMethod').innerHTML = table(s.byMethod || [], [{ h: 'Method', f: (x) => esc(METHODS[x.method] || x.method) }, ...money]);
       $('bDay').innerHTML = table(s.byDay, [{ h: 'Day', f: (x) => esc(x.day) }, ...money]);
       $('bWaiter').innerHTML = table(s.byWaiter, [{ h: 'Waiter', f: (x) => esc(x.waiter) }, ...money]);
       $('bTable').innerHTML = table(s.byTable, [{ h: 'Table', f: (x) => esc(x.table_no) }, ...money]);
@@ -168,7 +184,7 @@
       $('payRows').innerHTML = d.payments.length ? d.payments.map((x) => {
         let why = '';
         try { why = x.reasons ? JSON.parse(x.reasons).map((r) => r.message).join(' ') : ''; } catch { why = ''; }
-        return `<tr class="click ${x.status === 'verified' ? '' : 'rej'}" data-id="${x.id}"><td>${when(x.created_at)}</td><td>${badge(x)}${why ? `<span class="why">${esc(why)}</span>` : ''}</td><td>${esc(x.waiter_name || '–')}</td><td>${esc(x.table_no)}</td><td class="r">${etb(x.bill_cents)}</td><td class="r">${etb(x.amount_cents)}</td><td>${esc(x.payer_name || '')}</td><td>${esc(x.reference || '')}</td></tr>`;
+        return `<tr class="click ${x.status === 'verified' ? '' : 'rej'}" data-id="${x.id}"><td>${when(x.created_at)}</td><td>${badge(x)}${why ? `<span class="why">${esc(why)}</span>` : ''}</td><td>${esc(x.waiter_name || '–')}</td><td>${esc(x.table_no)}</td><td class="r">${etb(x.bill_cents)}</td><td class="r">${etb(x.amount_cents)}</td><td>${esc(x.payer_name || '')}</td><td>${esc(x.reference || '')} <span class="muted">${esc(METHODS[x.method] || '')}</span></td></tr>`;
       }).join('') : '<tr><td colspan="8" class="muted">No scans match.</td></tr>';
       $('pageInfo').textContent = total ? `${offset + 1}–${Math.min(offset + PAGE, total)} of ${n(total)}` : '';
       $('prev').hidden = offset === 0;
@@ -192,18 +208,18 @@
       let reasons = [];
       try { reasons = p.reasons ? JSON.parse(p.reasons) : []; } catch { reasons = []; }
       const row = (k, v) => (v == null || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
-      const link = p.receipt_url && /^https:\/\/[a-z.]*cbe\.com\.et\//i.test(p.receipt_url)
-        ? `<a href="${esc(p.receipt_url)}" target="_blank" rel="noopener noreferrer">Open CBE receipt</a><br><small class="muted">${esc(p.receipt_url)}</small>` : null;
+      const link = p.receipt_url && /^https:\/\/([a-z.]*cbe\.com\.et|transactioninfo\.ethiotelecom\.et)\//i.test(p.receipt_url)
+        ? `<a href="${esc(p.receipt_url)}" target="_blank" rel="noopener noreferrer">Open ${p.method === 'telebirr' ? 'Telebirr' : 'CBE'} receipt</a><br><small class="muted">${esc(p.receipt_url)}</small>` : null;
       const extra = receipt ? Object.entries(receipt).filter(([, v]) => v != null && typeof v !== 'object').map(([k, v]) => row(esc(k), esc(v))).join('') : '';
       $('dTitle').textContent = `${p.status === 'verified' ? 'Verified' : 'Not accepted'} · Table ${p.table_no}`;
       $('dBody').innerHTML = `<dl class="kv">
         ${row('Scanned', esc(when(p.created_at)))}${row('Waiter', esc(p.waiter_name))}${row('Table', esc(p.table_no))}
         ${row('Bill', etb(p.bill_cents))}${row('Paid', etb(p.amount_cents))}
         ${reasons.length ? row('Why not accepted', reasons.map((r) => esc(r.message)).join('<br>')) : ''}
-        ${row('FT reference', esc(p.reference))}${row('Payer', esc(p.payer_name))}${row('Payer account', esc(p.payer_account))}
+        ${row('Method', esc(METHODS[p.method] || p.method))}${row('Reference', esc(p.reference))}${row('Payer', esc(p.payer_name))}${row('Payer account', esc(p.payer_account))}
         ${row('Paid to', esc(p.receiver_name))}${row('Receiver account', esc(p.receiver_account))}${row('Bank time', esc(when(p.paid_at)))}
         ${row('Receipt', link)}${row('Note', esc(p.note))}${row('Phone IP', esc(p.client_ip))}
-      </dl>${extra ? `<h2 class="mt">Everything CBE returned</h2><dl class="kv">${extra}</dl>` : ''}`;
+      </dl>${extra ? `<h2 class="mt">Everything the bank returned</h2><dl class="kv">${extra}</dl>` : ''}`;
       $('detail').showModal();
     } catch (err) { alert(err.message); }
   };
@@ -252,7 +268,7 @@
   };
 
   // ---- Activity ----
-  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)', receiver_changed: 'Changed receiving account' };
+  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)', receiver_changed: 'Changed receiving account', telebirr_changed: 'Changed Telebirr account', database_reset: 'Database reset' };
   async function loadActivity() {
     try {
       const { activity } = await api('/api/admin/activity');

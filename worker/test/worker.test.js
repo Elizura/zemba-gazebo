@@ -443,6 +443,97 @@ test('no QR: the waiter is told to have the customer open the receipt', async ()
   const c = await login();
   const res = await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } });
   assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /View receipt/);
+  assert.match((await res.json()).error, /show the QR/);
   assert.equal(linksRequests.length, 0);
+});
+
+// ---- Telebirr ----
+const TB_QR = 'gBgAAgYBApECATGBJAAKRExFMEtFR1lKV2MEGFI='; // the real Telebirr receipt QR payload (txn DLE0KEGYJW)
+function telebirrNow(over = {}) {
+  const t = new Date(Date.now() - 60000 + 3 * 3600000); // Addis local time
+  const p = (n) => String(n).padStart(2, '0');
+  const date = `${p(t.getUTCDate())}-${p(t.getUTCMonth() + 1)}-${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
+  return {
+    ok: true, providerKey: 'telebirr', resolvedUrl: 'https://transactioninfo.ethiotelecom.et/receipt/DLE0KEGYJW',
+    receiverCheck: { match: true, account: 'not_sent', name: 'match' },
+    receipt: { source: 'telebirr-html', payerName: 'Elisur Freyesus Zenebe', receiptNo: 'DLE0KEGYJW', serviceFee: '0.87 Birr', paymentDate: date,
+      serviceFeeVAT: '0.13 Birr', settledAmount: '5 Birr', payerTelebirrNo: '2519****2823', totalPaidAmount: '6 Birr',
+      creditedPartyName: 'Zemba Gazebo', transactionStatus: 'Completed', creditedPartyAccountNo: '2519****4852', ...over },
+  };
+}
+
+test('Telebirr QR (base64 TLV) gives the transaction number', async () => {
+  const { telebirrRefFromQr } = await import('../src/verify.js');
+  assert.equal(telebirrRefFromQr(TB_QR), 'DLE0KEGYJW');
+  assert.equal(telebirrRefFromQr('https://transactioninfo.ethiotelecom.et/receipt/DLE0KEGYJW'), 'DLE0KEGYJW');
+  assert.equal(telebirrRefFromQr('DLE0KEGYJW'), 'DLE0KEGYJW');
+  assert.equal(telebirrRefFromQr('https://evil.example/receipt/DLE0KEGYJW'), null);
+  assert.equal(telebirrRefFromQr('hello world'), null);
+  assert.equal(telebirrRefFromQr(Buffer.from('no ref in here at all').toString('base64')), null);
+});
+
+test('Telebirr is refused until the admin sets the account name', async () => {
+  const c = await login();
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { qr: TB_QR, table: '3', bill: '5' } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /Telebirr is not set up/);
+  assert.equal(linksRequests.length, 0);
+});
+
+test('Telebirr: verified on what the restaurant received, recorded as telebirr', async () => {
+  const admin = await adminLogin();
+  assert.equal((await call('/api/admin/telebirr', { method: 'POST', cookie: admin, body: { name: 'Z<' } })).status, 400);
+  assert.equal((await call('/api/admin/telebirr', { method: 'POST', cookie: admin, body: { name: ' Zemba  Gazebo ' } })).status, 200);
+  const me = await (await call('/api/admin/me', { cookie: admin })).json();
+  assert.equal(me.settings.telebirrName, 'Zemba Gazebo');
+  const c = await login();
+
+  linksResponses.push([200, telebirrNow()]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { qr: TB_QR, table: '3', bill: '5' } })).json();
+  assert.equal(data.ok, true, JSON.stringify(data));
+  assert.equal(data.payment.amount_cents, 500, 'settled amount, not the 6 Birr total with the fee');
+  assert.equal(data.payment.reference, 'DLE0KEGYJW');
+  const sent = JSON.parse(linksRequests[0].init.body);
+  assert.equal(sent.reference, 'DLE0KEGYJW');
+  assert.deepEqual(sent.expect, { receiverName: 'Zemba Gazebo', amount: 5 });
+  const row = env.DB.raw.prepare('SELECT method, receipt_url, receiver_name FROM payments').get();
+  assert.equal(row.method, 'telebirr');
+  assert.equal(row.receipt_url, 'https://transactioninfo.ethiotelecom.et/receipt/DLE0KEGYJW');
+
+  // Same receipt again is a duplicate.
+  linksResponses.push([200, telebirrNow()]);
+  const dup = await (await call('/api/verify', { method: 'POST', cookie: c, body: { qr: TB_QR, table: '4', bill: '5' } })).json();
+  assert.equal(dup.reasons[0].code, 'duplicate');
+
+  const s = await (await call('/api/admin/summary', { cookie: admin })).json();
+  assert.deepEqual(s.byMethod.map((m) => [m.method, m.total_cents]), [['telebirr', 500]]);
+});
+
+test('Telebirr: bill above the settled amount, wrong person, or money sent to a bank are rejected', async () => {
+  const admin = await adminLogin();
+  await call('/api/admin/telebirr', { method: 'POST', cookie: admin, body: { name: 'Zemba Gazebo' } });
+  const c = await login();
+  linksResponses.push([200, telebirrNow()]);
+  let d = await (await call('/api/verify', { method: 'POST', cookie: c, body: { qr: TB_QR, table: '3', bill: '6' } })).json();
+  assert.equal(d.reasons[0].code, 'amount_short');
+  linksResponses.push([200, telebirrNow({ receiptNo: 'DLE0KEGYJ2', creditedPartyName: 'Yosef Ayele Eshetu' })]);
+  d = await (await call('/api/verify', { method: 'POST', cookie: c, body: { qr: 'DLE0KEGYJ2', table: '3', bill: '5' } })).json();
+  assert.equal(d.reasons[0].code, 'wrong_receiver');
+  linksResponses.push([200, telebirrNow({ receiptNo: 'DLE0KEGYJ3', bankAccountNumber: '1000123456789' })]);
+  d = await (await call('/api/verify', { method: 'POST', cookie: c, body: { qr: 'DLE0KEGYJ3', table: '3', bill: '5' } })).json();
+  assert.equal(d.reasons[0].code, 'wrong_receiver');
+  linksResponses.push([200, telebirrNow({ receiptNo: 'DLE0KEGYJ4', transactionStatus: 'Failed' })]);
+  d = await (await call('/api/verify', { method: 'POST', cookie: c, body: { qr: 'DLE0KEGYJ4', table: '3', bill: '5' } })).json();
+  assert.equal(d.reasons[0].code, 'not_completed');
+});
+
+test('Telebirr server dropping the request is "try again", not a rejection', async () => {
+  const admin = await adminLogin();
+  await call('/api/admin/telebirr', { method: 'POST', cookie: admin, body: { name: 'Zemba Gazebo' } });
+  const c = await login();
+  linksResponses.push([502, { ok: false, providerKey: 'telebirr', error: 'This operation was aborted' }]);
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { qr: TB_QR, table: '3', bill: '5' } });
+  assert.equal(res.status, 503);
+  assert.match((await res.json()).error, /Try again/);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM payments').get().n, 0);
 });

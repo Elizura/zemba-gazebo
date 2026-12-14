@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b2">
+<link rel="stylesheet" href="/app.css?v=b3">
 </head>
 <body>
 <main>
@@ -45,8 +45,8 @@
         <div><label for="bill">Bill (ETB)</label><input id="bill" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></div>
       </div>
       <button class="btn ghost" type="button" id="scanBtn">Scan receipt QR</button>
-      <p class="muted">The customer taps <b>View receipt</b> in the CBE app and shows the QR (the big one, or the one at the bottom of the receipt).</p>
-      <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint" id="scanHint">Point at the QR on the CBE receipt</div></div>
+      <p class="muted">The customer shows the receipt QR: in the CBE app tap <b>View receipt</b> (the big QR, or the one at the bottom); in Telebirr, the QR on the transaction receipt.</p>
+      <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint" id="scanHint">Point at the receipt QR</div></div>
       <div class="got" id="got"></div>
       <button class="btn" type="button" id="retryBtn" hidden>Try again</button>
       <div class="err" id="payErr"></div>
@@ -59,7 +59,7 @@
     </div>
   </section>
 </main>
-<script src="/jsQR.js?v=b2"></script>
-<script src="/staff.js?v=b2"></script>
+<script src="/jsQR.js?v=b3"></script>
+<script src="/staff.js?v=b3"></script>
 </body>
 </html>
