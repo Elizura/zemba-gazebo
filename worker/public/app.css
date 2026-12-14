@@ -45,3 +45,4 @@ select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;bo
 .muted{color:#b9b0a5;font-size:14px}
 .btn.small{display:inline-block;width:auto;font-size:15px;padding:9px 14px;margin:0}
 .gap{height:10px}
+.banner{background:var(--warn);color:var(--coal);font-weight:700;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px}

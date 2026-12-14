@@ -58,7 +58,7 @@ async function api(request, env, url) {
   if (p === '/api/login' && method === 'POST') return login(request, env, 'waiter');
   if (p === '/api/logout' && method === 'POST') return logout(request, env, 'waiter');
   const session = await requireSession(env.DB, request, 'waiter');
-  if (p === '/api/me' && method === 'GET') return json({ role: 'waiter', name: session.waiter_name, expiresAt: session.expires_at });
+  if (p === '/api/me' && method === 'GET') return json({ role: 'waiter', name: session.waiter_name, expiresAt: session.expires_at, timeLimitOff: !(cfg.maxAgeMinutes > 0) });
   if (p === '/api/today' && method === 'GET') return json(await todayForWaiter(env, cfg, session));
   if (p === '/api/verify' && method === 'POST') return json(await handleVerify(request, env, cfg, session));
   throw new HttpError(404, 'Not found');

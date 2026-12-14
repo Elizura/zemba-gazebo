@@ -38,7 +38,8 @@
     const me = await api('/api/admin/me');
     today = me.today;
     const s = me.settings;
-    $('settings').innerHTML = `Receipts must be paid to <b>${esc(s.receiverName)}</b>, CBE account ending <b>${esc(s.receiverAccountLast4)}</b>, at most <b>${esc(s.maxAgeMinutes)} minutes</b> before the scan. Days start at ${esc(s.dayStartHour)}:00 Addis time. These are changed in the Worker settings (see README).`;
+    $('settings').innerHTML = `Receipts must be paid to <b>${esc(s.receiverName)}</b>, CBE account ending <b>${esc(s.receiverAccountLast4)}</b>, ${s.maxAgeMinutes > 0 ? `at most <b>${esc(s.maxAgeMinutes)} minutes</b> before the scan.` : '<b class="warnText">with NO time limit (test mode, MAX_AGE_MINUTES=0)</b>.'} Days start at ${esc(s.dayStartHour)}:00 Addis time. These are changed in the Worker settings (see README).`;
+    $('testBanner').hidden = s.maxAgeMinutes > 0;
     $('loginView').hidden = true; $('appView').hidden = false; $('logout').hidden = false;
     preset('today');
   }

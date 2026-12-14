@@ -133,3 +133,12 @@ test('toCents', () => {
   assert.equal(toCents(6.61), 661);
   assert.equal(toCents(''), null);
 });
+
+test('MAX_AGE_MINUTES=0 turns the age limit off (testing), other checks still apply', () => {
+  const off = configFromEnv({ MAX_AGE_MINUTES: '0' });
+  const old = evaluate({ result: sample(), billCents: 60000, scannedAt: at('2026-12-13T09:00:00Z'), config: off });
+  assert.equal(old.ok, true, JSON.stringify(old.reasons));
+  const wrong = evaluate({ result: sample({ receiverName: 'Someone Else', receiverAccount: '1****0016' }), billCents: 60000, scannedAt: at('2026-12-13T09:00:00Z'), config: off });
+  assert.equal(wrong.ok, false);
+  assert.equal(evaluate({ result: sample(), billCents: 60000, scannedAt: at('2026-12-13T09:00:00Z'), config: cfg }).reasons[0].code, 'too_old');
+});

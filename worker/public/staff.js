@@ -47,6 +47,7 @@
       localStorage.setItem('zembaWaiterName', data.name); // the name only, never the password
       $('pw').value = '';
       setMe({ name: data.name });
+      fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((m) => { $('testBanner').hidden = !m.timeLimitOff; }).catch(() => {});
     } catch (err) { $('loginErr').textContent = err.message; }
   };
 
@@ -185,6 +186,6 @@
   // Already logged in? (The cookie decides.)
   fetch('/api/me', { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((m) => setMe(m && m.name ? { name: m.name } : null))
+    .then((m) => { $('testBanner').hidden = !(m && m.timeLimitOff); setMe(m && m.name ? { name: m.name } : null); })
     .catch(() => setMe(null));
 })();

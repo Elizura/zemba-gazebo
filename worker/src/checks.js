@@ -100,7 +100,8 @@ export function evaluate({ result, billCents, scannedAt, config, alreadyVerified
     const minuteOnly = paidAt.getUTCSeconds() === 0 && !/:\d{2}:\d{2}/.test(String(receipt.rawDate));
     const maxMs = config.maxAgeMinutes * 60000 + (minuteOnly ? 59000 : 0);
     const ageMs = scannedAt.getTime() - paidAt.getTime();
-    if (ageMs > maxMs) {
+    // MAX_AGE_MINUTES = 0 turns the age limit off (testing only).
+    if (config.maxAgeMinutes > 0 && ageMs > maxMs) {
       const mins = Math.floor(ageMs / 60000);
       fail('too_old', `Paid at ${eatClock(paidAt)}, ${mins >= 120 ? Math.round(mins / 60) + ' hours' : mins + ' minutes'} ago. Limit is ${config.maxAgeMinutes} minutes.`);
     } else if (ageMs < -config.maxFutureMinutes * 60000) {
