@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Zemba Gazebo Restaurant</title>
-<meta name="claude:search" content="A restaurant website for an Addis Ababa gazebo restaurant serving Ethiopian classics and an Italian corner. Visitors browse and search the full menu with prices in Birr, find the location and call for delivery. It looks like an illustrated poster: a lit gazebo at dusk on an orange field, a red gingham strip, and a dark menu board with red-orange accents.">
+<meta name="claude:search" content="A restaurant website for an Addis Ababa gazebo restaurant serving Ethiopian classics and an Italian corner. Visitors browse and search the full menu with prices in Birr, find the location and call for delivery. It looks like a poster: real photos of the restaurant framed in a gazebo arch on an orange field, a red gingham strip, and a dark menu board with red-orange accents and photo cards of the dishes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&family=Noto+Sans+Ethiopic:wght@500;700&display=swap" rel="stylesheet">
@@ -43,13 +43,16 @@ nav .brand{white-space:nowrap}
 .hero .txt{padding-bottom:clamp(32px,5vw,72px)}
 .hero .am{font-size:clamp(20px,2.4vw,28px);font-weight:700;margin-bottom:6px}
 .hero h1{font-size:clamp(64px,10vw,132px);line-height:.92;text-transform:uppercase}
-.hero .lede{font-size:clamp(17px,1.6vw,20px);margin:22px 0 26px;max-width:34ch;font-weight:500}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);margin:14px 0 26px;max-width:34ch;font-weight:500}
 .hero .cta{display:flex;flex-wrap:wrap;gap:10px}
-.hero .art{align-self:end}
-.hero .art svg{width:100%;height:auto;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.hero .art{align-self:end;position:relative;width:min(100%,440px);justify-self:center}
+.arch{margin:0;aspect-ratio:4/5;border:3px solid var(--coal);border-bottom:0;border-radius:999px 999px 0 0;overflow:hidden;background:var(--coal)}
+.arch img{width:100%;height:100%;object-fit:cover;object-position:50% 62%}
+.hero .badge{position:absolute;left:-18px;top:16%;width:clamp(72px,9vw,96px);height:auto;transform:rotate(-8deg);filter:drop-shadow(0 6px 0 rgba(31,29,28,.25))}
+.hero .tag{position:absolute;right:-10px;bottom:28px;background:var(--coal);color:var(--paper);font-weight:600;font-size:14px;padding:8px 14px;border-radius:999px;transform:rotate(3deg)}
 .facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:26px;font-weight:600;font-size:15px}
 .facts span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--coal);margin-right:8px;vertical-align:middle}
-@media(max-width:820px){.hero{grid-template-columns:1fr}.hero .txt{padding-bottom:0}}
+@media(max-width:820px){.hero{grid-template-columns:1fr}.hero .txt{padding-bottom:0}.hero .art{width:min(86%,400px)}.hero .badge{left:-10px}.hero .tag{right:-6px}}
 
 /* gingham */
 .gingham{height:34px;background-color:#f7f1ea;background-image:linear-gradient(90deg,rgba(214,48,62,.55) 50%,transparent 50%),linear-gradient(rgba(214,48,62,.55) 50%,transparent 50%);background-size:34px 34px;border-block:2px solid var(--coal)}
@@ -59,7 +62,8 @@ nav .brand{white-space:nowrap}
 .two .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px 40px;margin-bottom:36px}
 .two .head p{margin:0;max-width:46ch}
 .sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:2px solid var(--coal);border-radius:20px;overflow:hidden}
-.side{padding:clamp(20px,3vw,36px)}
+.side{padding:clamp(20px,3vw,36px);--pad:clamp(20px,3vw,36px)}
+.side .ph{display:block;width:calc(100% + 2*var(--pad));max-width:none;margin:calc(-1*var(--pad)) calc(-1*var(--pad)) 22px;aspect-ratio:16/10;height:auto;object-fit:cover;border-bottom:2px solid var(--coal)}
 .side+.side{border-left:2px solid var(--coal)}
 .side.it{background:var(--coal);color:var(--paper)}
 .side h3{font-size:clamp(28px,3.4vw,40px);margin-bottom:6px}
@@ -70,27 +74,51 @@ nav .brand{white-space:nowrap}
 .pick small{grid-column:1/-1;opacity:.75;font-size:15px}
 .pick .p{font-family:Anton,sans-serif;font-size:22px;color:var(--red)}
 .side.it .pick .p{color:var(--or2)}
-.feast{margin-top:28px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;background:var(--or);color:var(--coal);border:2px solid var(--coal);border-radius:20px;padding:clamp(18px,3vw,30px)}
+.feast{margin-top:28px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:center;background:var(--or);color:var(--coal);border:2px solid var(--coal);border-radius:20px;padding:clamp(18px,3vw,30px)}
 .feast .big{font-family:Anton,sans-serif;font-size:clamp(44px,7vw,76px);line-height:1}
 .feast .big small{font-size:.38em;display:block;font-family:"Work Sans",sans-serif;font-weight:700}
 .feast p{margin:0;font-size:17px}
-@media(max-width:720px){.sides{grid-template-columns:1fr}.side+.side{border-left:0;border-top:2px solid var(--coal)}.feast{grid-template-columns:1fr}}
+.feast img{width:clamp(110px,14vw,150px);height:auto;aspect-ratio:1;object-fit:cover;object-position:64% 50%;border-radius:50%;border:3px solid var(--coal)}
+@media(max-width:720px){.sides{grid-template-columns:1fr}.side+.side{border-left:0;border-top:2px solid var(--coal)}.feast{grid-template-columns:1fr}.feast img{grid-row:1;width:120px}}
 
 /* menu */
 .menu{background:var(--coal)}
 .menu .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:20px 40px;align-items:end;margin-bottom:24px}
 .menu h2 span{color:var(--red)}
+@media(max-width:720px){.menu .top{grid-template-columns:1fr}}
 .menu .top p{color:var(--mut);margin:12px 0 0}
 .search{position:relative}
 .search input{width:100%;min-height:48px;font:16px "Work Sans",sans-serif;padding:10px 16px 10px 44px;border-radius:999px;border:2px solid var(--ash);background:var(--coal2);color:var(--paper)}
 .search input::placeholder{color:#8f877f}
 .search svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);width:18px;height:18px}
+.dishes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin:0 0 28px;padding:0;list-style:none}
+.dishes button{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border-radius:16px;overflow:hidden;background:var(--coal2);border:2px solid var(--ash);transition:border-color .15s,transform .15s}
+.dishes button:hover{border-color:var(--or);transform:translateY(-3px)}
+.dishes button:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+.dishes img{width:100%;height:auto;aspect-ratio:3/4;object-fit:cover}
+.dishes span{display:block;padding:10px 12px 12px;font-weight:600;font-size:15px;line-height:1.25}
+.dishes small{display:block;color:var(--or2);font-weight:500;font-size:13px;margin-top:2px}
+@media(max-width:900px){.dishes{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:thin}.dishes li{flex:0 0 42%;scroll-snap-align:start}}
+@media(max-width:520px){.dishes li{flex-basis:62%}}
+@media(prefers-reduced-motion:reduce){.dishes button{transition:none}.dishes button:hover{transform:none}}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px;margin-bottom:20px;scrollbar-width:thin;border-bottom:1px solid var(--ash)}
 .tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--ash);background:transparent;color:var(--paper);font:600 15px "Work Sans",sans-serif;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.grid{columns:2 380px;column-gap:56px}
-.sec{break-inside:avoid;margin-bottom:40px}
-.sec h3{color:var(--paper);font-size:26px;display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.board{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+.secs{display:flex;flex-direction:column;gap:2px;position:sticky;top:84px}
+.secs button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:transparent;color:var(--paper);font:600 16px "Work Sans",sans-serif;text-align:left;cursor:pointer}
+.secs button i{font-style:normal;font-weight:500;font-size:13px;color:var(--mut)}
+.secs button:hover{background:var(--coal2)}
+.secs button[aria-pressed=true]{background:var(--coal2);box-shadow:inset 4px 0 0 var(--or);color:#fff}
+.secs[hidden]{display:none}
+.secs[hidden]+.panel{grid-column:1/-1}
+.panel{background:var(--coal2);border:2px solid var(--ash);border-radius:20px;padding:clamp(18px,2.6vw,30px);min-height:320px}
+.panel .cols{columns:2 280px;column-gap:44px}
+.panel .cols .row{break-inside:avoid}
+.sec{margin-bottom:28px}
+.sec:last-child{margin-bottom:0}
+@media(max-width:760px){.board{grid-template-columns:1fr;gap:14px}.secs{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.secs button{flex:none;border:2px solid var(--ash);border-radius:999px;padding:6px 14px;font-size:15px}.secs button[aria-pressed=true]{box-shadow:none;border-color:var(--or)}}
+.sec h3{color:var(--paper);font-size:30px;display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
 .sec h3 i{font-style:normal;font-family:"Work Sans",sans-serif;font-size:14px;font-weight:500;color:var(--mut)}
 .sec .note{color:var(--mut);font-size:14px;margin:0 0 6px}
 .row{display:flex;align-items:baseline;gap:10px;padding:7px 0}
@@ -114,6 +142,17 @@ nav .brand{white-space:nowrap}
 .cup b{display:block;font-size:16px}
 .cup span{font-family:Anton,sans-serif;font-size:30px;color:var(--or2)}
 @media(max-width:820px){.coffee{grid-template-columns:1fr}}
+
+/* the place */
+.place{background:var(--or);color:var(--coal)}
+.place .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 40px;margin-bottom:32px}
+.place .head p{margin:0;max-width:40ch;font-weight:500;font-size:17px}
+.shots{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:clamp(12px,2vw,22px);margin:0;padding:0;list-style:none}
+.shots figure{margin:0}
+.shots img{width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;border:3px solid var(--coal);border-radius:20px;background:var(--coal)}
+.shots li:first-child img{border-radius:999px 999px 20px 20px}
+.shots figcaption{font-weight:600;margin-top:10px;font-size:15px}
+@media(max-width:760px){.shots{grid-template-columns:1fr 1fr}.shots li:first-child{grid-column:1/-1}.shots li:first-child img{aspect-ratio:4/5}}
 
 /* delivery & visit */
 .visit{background:var(--paper);color:var(--ink);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
@@ -146,7 +185,7 @@ footer svg{width:48px;height:48px}
 
 <nav aria-label="Main">
   <a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>Zemba Gazebo</a>
-  <div class="links"><a href="#menu">Menu</a><a href="#coffee">Coffee</a><a href="#visit">Visit</a></div>
+  <div class="links"><a href="#menu">Menu</a><a href="#coffee">Coffee</a><a href="#place">The place</a><a href="#visit">Visit</a></div>
   <a class="btn" href="tel:+251904092009">Call<span class="hide-s">&nbsp;0904 092 009</span></a>
 </nav>
 
@@ -161,86 +200,10 @@ footer svg{width:48px;height:48px}
     </div>
     <div class="facts"><span>Breakfast, lunch and dinner menus</span><span>Fresh juices and macchiato</span><span>Delivery on call</span></div>
   </div>
-  <div class="art" aria-hidden="true">
-    <svg viewBox="0 0 800 640">
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8692b"/><stop offset="1" stop-color="#f6a35a"/></linearGradient>
-        <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8692b"/><stop offset="1" stop-color="#e8692b" stop-opacity="0"/></linearGradient><radialGradient id="glow" cx=".5" cy=".55" r=".55"><stop offset="0" stop-color="#ffd38a"/><stop offset="1" stop-color="#f08a3e" stop-opacity="0"/></radialGradient>
-        <linearGradient id="roofL" x1="0" x2="1"><stop offset="0" stop-color="#2a2726"/><stop offset="1" stop-color="#1f1d1c"/></linearGradient>
-        <pattern id="ging" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#f7f1ea"/><rect width="8" height="16" fill="#d6303e" opacity=".6"/><rect width="16" height="8" fill="#d6303e" opacity=".6"/></pattern>
-      </defs>
-      <rect width="800" height="640" fill="url(#sky)"/><rect width="800" height="200" fill="#e8692b"/><rect y="199" width="800" height="120" fill="url(#fade)"/>
-      <circle cx="610" cy="250" r="70" fill="#ffc06e" opacity=".75"/>
-      <!-- Entoto hills, far to near -->
-      <path d="M0 410 C120 350 210 360 300 390 S500 330 620 360 760 350 800 340V640H0Z" fill="#f2b779" opacity=".7"/>
-      <path d="M0 450 C140 400 260 430 380 420 S600 390 800 420V640H0Z" fill="#d9763a" opacity=".55"/>
-      <!-- eucalyptus -->
-      <g fill="#2a2726" opacity=".85">
-        <rect x="64" y="250" width="9" height="300" rx="4"/>
-        <ellipse cx="68" cy="250" rx="34" ry="70"/><ellipse cx="50" cy="320" rx="26" ry="44"/><ellipse cx="90" cy="300" rx="24" ry="40"/>
-        <rect x="726" y="270" width="8" height="280" rx="4"/>
-        <ellipse cx="730" cy="270" rx="30" ry="64"/><ellipse cx="748" cy="335" rx="24" ry="38"/>
-      </g>
-      <!-- ground -->
-      <path d="M0 560 Q400 520 800 560V640H0Z" fill="#1f1d1c"/>
-      <ellipse cx="400" cy="566" rx="300" ry="26" fill="#000" opacity=".25"/>
-      <!-- interior glow -->
-      <rect x="200" y="300" width="400" height="250" fill="url(#glow)"/>
-      <!-- back posts -->
-      <g fill="#3a3634"><rect x="300" y="300" width="12" height="250"/><rect x="488" y="300" width="12" height="250"/></g>
-      <!-- table with gingham -->
-      <ellipse cx="400" cy="470" rx="112" ry="20" fill="#f7f1ea"/>
-      <path d="M288 470 Q300 520 318 528 L482 528 Q500 520 512 470 Q400 494 288 470Z" fill="url(#ging)"/>
-      <ellipse cx="400" cy="470" rx="112" ry="20" fill="url(#ging)" opacity=".9"/>
-      <!-- jebena -->
-      <g transform="translate(330 400)">
-        <ellipse cx="18" cy="70" rx="24" ry="6" fill="#000" opacity=".2"/>
-        <path d="M18 14 C4 30 -6 48 2 62 C8 72 28 72 34 62 C42 48 32 30 18 14Z" fill="#1f1d1c"/>
-        <path d="M18 14 C10 26 4 40 6 54" fill="none" stroke="#5a4a40" stroke-width="3"/>
-        <rect x="14" y="0" width="8" height="16" rx="2" fill="#1f1d1c"/>
-        <path d="M32 48 C46 42 50 30 58 26" fill="none" stroke="#1f1d1c" stroke-width="5" stroke-linecap="round"/>
-        <path d="M6 30 C-8 30 -10 52 2 56" fill="none" stroke="#1f1d1c" stroke-width="4"/>
-      </g>
-      <!-- pizza -->
-      <g transform="translate(420 448)">
-        <ellipse cx="34" cy="16" rx="44" ry="11" fill="#c9752e"/>
-        <ellipse cx="34" cy="14" rx="38" ry="8.5" fill="#e2412b"/>
-        <g fill="#f7e2b0"><circle cx="20" cy="13" r="4"/><circle cx="40" cy="10" r="4"/><circle cx="50" cy="17" r="3.5"/><circle cx="30" cy="18" r="3"/></g>
-        <g fill="#2f5b2a"><circle cx="28" cy="10" r="2"/><circle cx="46" cy="13" r="2"/></g>
-      </g>
-      <!-- cups -->
-      <g fill="#f7f1ea"><path d="M386 446h18l-2 16h-14z"/><path d="M500 452h14l-2 12h-10z"/></g>
-      <!-- railing -->
-      <g stroke="#2a2726" stroke-width="6" fill="none">
-        <path d="M150 470 H290 M510 470 H650"/>
-        <path d="M170 470v80M195 470v80M220 470v80M245 470v80M270 470v80M530 470v80M555 470v80M580 470v80M605 470v80M630 470v80"/>
-      </g>
-      <!-- front posts with light edge from the left -->
-      <g><rect x="140" y="300" width="20" height="252" fill="#1f1d1c"/><rect x="140" y="300" width="5" height="252" fill="#5a4a40"/>
-      <rect x="640" y="300" width="20" height="252" fill="#1f1d1c"/><rect x="640" y="300" width="5" height="252" fill="#5a4a40"/></g>
-      <!-- floor -->
-      <path d="M110 550 H690 L700 566 H100Z" fill="#2a2726"/>
-      <path d="M110 550 H690" stroke="#5a4a40" stroke-width="3"/>
-      <!-- eave fringe -->
-      <path d="M120 300 H680 L670 318 Q640 336 610 318 Q580 336 550 318 Q520 336 490 318 Q460 336 430 318 Q400 336 370 318 Q340 336 310 318 Q280 336 250 318 Q220 336 190 318 Q160 336 130 318Z" fill="#1f1d1c"/>
-      <!-- roof: octagon hip with curved sides -->
-      <path d="M96 300 Q250 270 400 96 Q550 270 704 300Z" fill="url(#roofL)"/>
-      <path d="M400 96 Q330 220 300 300 L400 300Z" fill="#3a3634"/>
-      <path d="M400 96 Q470 220 500 300 L400 300Z" fill="#141312"/>
-      <path d="M96 300 Q250 270 400 96" fill="none" stroke="#5a4a40" stroke-width="4"/>
-      <path d="M90 296 H710 V308 H90Z" fill="#e2412b"/>
-      <!-- finial -->
-      <rect x="396" y="60" width="8" height="40" fill="#1f1d1c"/>
-      <circle cx="400" cy="58" r="10" fill="#e2412b" stroke="#1f1d1c" stroke-width="3"/>
-      <!-- string lights -->
-      <path d="M150 330 Q275 400 400 340 Q525 400 650 330" fill="none" stroke="#1f1d1c" stroke-width="2"/>
-      <g fill="#ffe2a6">
-        <circle class="bulb" cx="185" cy="352" r="6"/><circle class="bulb" cx="225" cy="368" r="6"/><circle class="bulb" cx="265" cy="374" r="6"/><circle class="bulb" cx="305" cy="370" r="6"/><circle class="bulb" cx="345" cy="360" r="6"/><circle class="bulb" cx="380" cy="347" r="6"/>
-        <circle class="bulb" cx="420" cy="347" r="6"/><circle class="bulb" cx="455" cy="360" r="6"/><circle class="bulb" cx="495" cy="370" r="6"/><circle class="bulb" cx="535" cy="374" r="6"/><circle class="bulb" cx="575" cy="368" r="6"/><circle class="bulb" cx="615" cy="352" r="6"/>
-      </g>
-      <!-- Z medallion on roof -->
-      <g transform="translate(372 210)"><circle cx="28" cy="28" r="26" fill="#e8692b" stroke="#1f1d1c" stroke-width="3"/><path d="M16 16h22L18 40h22" fill="none" stroke="#1f1d1c" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></g>
-    </svg>
+  <div class="art">
+    <figure class="arch"><img src="photos/outside.webp" srcset="photos/outside-360.webp 360w, photos/outside.webp 576w" sizes="(max-width:820px) 86vw, 440px" width="576" height="1024" alt="The front of Zemba Gazebo: a white building with a balcony, string lights, a tree and a chalkboard menu on the pavement" fetchpriority="high"></figure>
+    <svg class="badge" viewBox="0 0 100 100" aria-hidden="true"><use href="#logo"/></svg>
+    <span class="tag">Near Summit Fiyel Bet</span>
   </div>
 </header>
 
@@ -249,11 +212,12 @@ footer svg{width:48px;height:48px}
 <section class="two band" aria-labelledby="two-h">
   <div class="wrap">
     <div class="head">
-      <h2 id="two-h">Two kitchens under one roof</h2>
+      <h2 id="two-h">Where Italian flavors meet Habesha traditions</h2>
       <p>The menu reads like two cookbooks sharing a table: traditional Ethiopian breakfasts and stews on one side, an Italian corner of pasta and pizza on the other. Here are a few from each.</p>
     </div>
     <div class="sides">
       <div class="side">
+        <img class="ph" src="photos/ethiopian-spread.webp" srcset="photos/ethiopian-spread-360.webp 360w, photos/ethiopian-spread.webp 576w" sizes="(max-width:720px) 92vw, 600px" width="576" height="1024" loading="lazy" alt="Injera rolls and stews in black clay dishes on a plaid table mat" style="object-position:50% 45%">
         <h3>The Ethiopian table</h3>
         <div class="sub">Traditional breakfasts and stews</div>
         <div class="pick"><b>Doro wot</b><span class="p">1,000</span></div>
@@ -262,6 +226,7 @@ footer svg{width:48px;height:48px}
         <div class="pick"><b>Shiro with chikena</b><span class="p">720</span></div>
       </div>
       <div class="side it">
+        <img class="ph" src="photos/pasta-and-salad.webp" srcset="photos/pasta-and-salad-360.webp 360w, photos/pasta-and-salad.webp 576w" sizes="(max-width:720px) 92vw, 600px" width="576" height="1024" loading="lazy" alt="Pasta, a salad with egg and toast on a red gingham tablecloth" style="object-position:50% 55%">
         <h3>The Italian corner</h3>
         <div class="sub">Homemade pasta and pizza</div>
         <div class="pick"><b>Homemade lasagna</b><span class="p">1,150</span><small>Medium, or 1,450 for large</small></div>
@@ -273,6 +238,7 @@ footer svg{width:48px;height:48px}
     <div class="feast">
       <div class="big">6,200<small>Birr</small></div>
       <p><b>Full doro wot <span class="am" lang="am">(ሙሉ ዶሮ ወጥ)</span>.</b> The whole-chicken stew, made for the table to share. Good for a family lunch or a holiday gathering.</p>
+      <img src="photos/doro-wot-360.webp" width="360" height="494" loading="lazy" alt="Doro wot in a black clay pot with rice on the side">
     </div>
   </div>
 </section>
@@ -289,8 +255,19 @@ footer svg{width:48px;height:48px}
         <input id="q" type="search" placeholder="Search: tibs, pizza, mango…" aria-label="Search the menu" autocomplete="off">
       </label>
     </div>
+    <ul class="dishes" aria-label="Dishes from the kitchen. Choose one to show its menu section.">
+      <li><button type="button" data-sec="Traditional dishes"><img src="photos/clay-pot-dishes-360.webp" width="360" height="640" loading="lazy" alt=""><span>Served in clay pots<small>Traditional dishes</small></span></button></li>
+      <li><button type="button" data-sec="BBQ with rice"><img src="photos/chicken-skewers-360.webp" width="360" height="640" loading="lazy" alt=""><span>Shish kebab<small>BBQ with rice</small></span></button></li>
+      <li><button type="button" data-sec="BBQ with rice"><img src="photos/bbq-plate-360.webp" width="360" height="513" loading="lazy" alt=""><span>BBQ plates<small>BBQ with rice</small></span></button></li>
+      <li><button type="button" data-sec="Salad"><img src="photos/salad-360.webp" width="360" height="640" loading="lazy" alt=""><span>Fresh salads<small>Salad</small></span></button></li>
+      <li><button type="button" data-sec="Breakfast"><img src="photos/pancakes-360.webp" width="360" height="640" loading="lazy" alt=""><span>Pancakes<small>Breakfast</small></span></button></li>
+      <li><button type="button" data-sec="Mojito"><img src="photos/ginger-mojito-360.webp" width="360" height="640" loading="lazy" alt=""><span>Ginger mojito<small>Mojito</small></span></button></li>
+    </ul>
     <div class="tabs" role="group" aria-label="Menu sections" id="tabs"></div>
-    <div class="grid" id="list"></div>
+    <div class="board">
+      <div class="secs" id="secs" role="group" aria-label="Sections"></div>
+      <div class="panel" id="list" aria-live="polite"></div>
+    </div>
     <div class="allergy"><span><b>Food allergy?</b> Please tell us before you order.</span><span>For delivery call <b>0904 092 009</b></span></div>
   </div>
 </section>
@@ -305,6 +282,20 @@ footer svg{width:48px;height:48px}
     <div class="cup"><svg viewBox="0 0 72 72" aria-hidden="true"><path d="M20 22h32l-4 38H24z" fill="#f7f1ea"/><path d="M22 40h28l-2 20H24z" fill="#8a5a3a"/><ellipse cx="36" cy="22" rx="16" ry="4" fill="#fff"/></svg><b>Macchiato</b><span>120</span></div>
     <div class="cup"><svg viewBox="0 0 72 72" aria-hidden="true"><path d="M22 26h28l-3 30H25z" fill="#f7f1ea" opacity=".35"/><path d="M23 36h26l-2 20H25z" fill="#3b2418"/><path d="M23 36h26v4H23z" fill="#c9752e"/></svg><b>Espresso</b><span>100</span></div>
     <div class="cup"><svg viewBox="0 0 72 72" aria-hidden="true"><path d="M18 30h32v14a16 16 0 0 1-32 0z" fill="#f7f1ea"/><path d="M50 34a8 8 0 0 1 0 14" fill="none" stroke="#f7f1ea" stroke-width="4"/><path d="M21 33h26v10a13 13 0 0 1-26 0z" fill="#b2232f"/><path d="M14 62h40" stroke="#f7f1ea" stroke-width="4" stroke-linecap="round"/></svg><b>Kerkede tea</b><span>110</span></div>
+  </div>
+</section>
+
+<section class="place band" id="place" aria-labelledby="place-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="place-h">Come sit in the gazebo</h2>
+      <p>Authentic taste, warm hospitality and a table for every kind of day, inside or out in the courtyard.</p>
+    </div>
+    <ul class="shots">
+      <li><figure><img src="photos/dining-room.webp" srcset="photos/dining-room-360.webp 360w, photos/dining-room.webp 576w" sizes="(max-width:760px) 92vw, 440px" width="576" height="1024" loading="lazy" alt="The dining room: a red gingham tablecloth with a flower vase, grey booths and warm ceiling lights"><figcaption>The dining room</figcaption></figure></li>
+      <li><figure><img src="photos/courtyard.webp" srcset="photos/courtyard-360.webp 360w, photos/courtyard.webp 576w" sizes="(max-width:760px) 46vw, 360px" width="576" height="1024" loading="lazy" alt="Wicker chairs and glass-top tables in the open courtyard, with plants along the wall"><figcaption>The courtyard</figcaption></figure></li>
+      <li><figure><img src="photos/z-wreath.webp" srcset="photos/z-wreath-360.webp 360w, photos/z-wreath.webp 576w" sizes="(max-width:760px) 46vw, 360px" width="576" height="1024" loading="lazy" alt="The Zemba Z logo inside a wreath of white flowers and leaves" style="object-position:50% 35%"><figcaption>Our Z, dressed for the grand opening</figcaption></figure></li>
+    </ul>
   </div>
 </section>
 
@@ -357,30 +348,47 @@ const M=[
  {s:"Extras",g:"Extras",i:[["Enjera",60],["Bread",40],["Egg",50],["Parmesan",100],["Ayib",100],["Tuna",350],["Mayonnaise",50]]},
  {s:"Takeaway",g:"Extras",i:[["Pizza box",75],["Burger box",65],["Takeaway box",65],["Foil",50],["Juice cup",30],["Hot cup",20]]}
 ];
-const tabs=["All","Food","Drinks","Hot drinks","Extras"];
+const tabs=["Food","Drinks","Hot drinks","Extras"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=p=>p==null?null:typeof p==="number"?p.toLocaleString("en-US"):p;
-let cur="All";
-try{cur=localStorage.getItem("zg-tab")||"All"}catch(e){}
-if(!tabs.includes(cur))cur="All";
-const tabEl=document.getElementById("tabs"),list=document.getElementById("list"),q=document.getElementById("q");
 const hl=(t,w)=>{const e=esc(t);if(!w)return e;const i=t.toLowerCase().indexOf(w);if(i<0)return e;return esc(t.slice(0,i))+"<mark>"+esc(t.slice(i,i+w.length))+"</mark>"+esc(t.slice(i+w.length))};
+let cur="Food",sec=null;
+try{cur=localStorage.getItem("zg-tab")||"Food"}catch(e){}
+if(!tabs.includes(cur))cur="Food";
+const tabEl=document.getElementById("tabs"),secEl=document.getElementById("secs"),list=document.getElementById("list"),q=document.getElementById("q");
+const count=n=>`${n} item${n>1?"s":""}`;
+const rowsHtml=(rows,w)=>rows.map(([n,p,note])=>{
+  const f=fmt(p);
+  return `<div class="row"><span class="x" aria-hidden="true"></span><span class="n">${hl(n,w)}${note?`<small>${esc(note)}</small>`:""}</span><span class="d"></span>${f?`<span class="p">${esc(f)} Birr</span>`:`<span class="p ask">Ask your server</span>`}</div>`}).join("");
 function draw(){
-  tabEl.innerHTML=tabs.map(t=>`<button type="button" aria-pressed="${t===cur}" data-t="${t}">${t}</button>`).join("");
   const w=q.value.trim().toLowerCase();
-  const out=M.filter(s=>cur==="All"||s.g===cur).map(s=>{
-    const hit=w&&s.s.toLowerCase().includes(w);
-    const rows=s.i.filter(([n,,note])=>!w||hit||n.toLowerCase().includes(w)||(note||"").toLowerCase().includes(w));
-    if(!rows.length)return"";
-    return `<div class="sec"><h3>${esc(s.s)}<i>${rows.length} item${rows.length>1?"s":""}</i></h3>`+rows.map(([n,p,note])=>{
-      const f=fmt(p);
-      return `<div class="row"><span class="x" aria-hidden="true"></span><span class="n">${hl(n,w)}${note?`<small>${esc(note)}</small>`:""}</span><span class="d"></span>${f?`<span class="p">${esc(f)} Birr</span>`:`<span class="p ask">Ask your server</span>`}</div>`}).join("")+`</div>`;
-  }).join("");
-  list.innerHTML=out||`<p class="empty">Nothing on the menu matches “${esc(q.value)}”. Try another word, or call 0904 092 009.</p>`;
+  tabEl.innerHTML=tabs.map(t=>`<button type="button" aria-pressed="${!w&&t===cur}" data-t="${t}">${t}</button>`).join("");
+  if(w){
+    secEl.innerHTML="";secEl.hidden=true;
+    const out=M.map(s=>{
+      const hit=s.s.toLowerCase().includes(w);
+      const rows=s.i.filter(([n,,note])=>hit||n.toLowerCase().includes(w)||(note||"").toLowerCase().includes(w));
+      return rows.length?`<div class="sec"><h3>${esc(s.s)}<i>${count(rows.length)}</i></h3><div class="cols">${rowsHtml(rows,w)}</div></div>`:"";
+    }).join("");
+    list.innerHTML=out||`<p class="empty">Nothing on the menu matches “${esc(q.value)}”. Try another word, or call 0904 092 009.</p>`;
+    return;
+  }
+  const secs=M.filter(s=>s.g===cur);
+  if(!secs.some(s=>s.s===sec))sec=secs[0].s;
+  secEl.hidden=secs.length<2;
+  secEl.innerHTML=secs.map(s=>`<button type="button" aria-pressed="${s.s===sec}" data-s="${esc(s.s)}">${esc(s.s)}</button>`).join("");
+  const s=secs.find(x=>x.s===sec);
+  list.innerHTML=`<div class="sec"><h3>${esc(s.s)}<i>${count(s.i.length)}</i></h3><div class="cols">${rowsHtml(s.i,"")}</div></div>`;
+  const on=secEl.querySelector("[aria-pressed=true]");
+  if(on&&secEl.scrollWidth>secEl.clientWidth)secEl.scrollLeft=on.offsetLeft-secEl.offsetLeft-16;
 }
-tabEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.t;try{localStorage.setItem("zg-tab",cur)}catch(x){}draw()});
+const show=(g,sname)=>{cur=g;sec=sname||null;q.value="";try{localStorage.setItem("zg-tab",cur)}catch(x){}draw()};
+tabEl.addEventListener("click",e=>{const b=e.target.closest("button");if(b)show(b.dataset.t)});
+secEl.addEventListener("click",e=>{const b=e.target.closest("button");if(b){sec=b.dataset.s;draw()}});
 q.addEventListener("input",draw);
-document.querySelector("[data-tab]").addEventListener("click",()=>{cur="Hot drinks";q.value="";draw()});
+const smooth=()=>matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+document.querySelectorAll(".dishes button").forEach(b=>b.addEventListener("click",()=>{const s=M.find(x=>x.s===b.dataset.sec);show(s.g,s.s);tabEl.scrollIntoView({behavior:smooth(),block:"start"})}));
+document.querySelector("[data-tab]").addEventListener("click",()=>show("Hot drinks"));
 const copy=(txt,id)=>{const el=document.getElementById(id);navigator.clipboard?.writeText(txt).then(()=>{el.textContent="Copied"},()=>{el.textContent=txt}).catch(()=>{el.textContent=txt});setTimeout(()=>{el.textContent=""},2500)};
 document.getElementById("copyPhone").addEventListener("click",()=>copy("0904092009","cp1"));
 document.getElementById("copyCode").addEventListener("click",()=>copy("2V96+PJ8 Addis Ababa","cp2"));
