@@ -34,7 +34,7 @@ function raw(path, { method = 'GET', headers = {}, body } = {}) {
     req.end(body);
   });
 }
-const post = (path, body, headers = {}) => raw(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://staff.example.com', ...headers }, body: JSON.stringify(body) });
+const post = (path, body, headers = {}) => raw(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://staff.example.com', 'X-Forwarded-Proto': 'https', ...headers }, body: JSON.stringify(body) });
 
 test('the public domain gets the website, not the staff app', async () => {
   const home = await raw('/', { headers: { Host: 'zemba.example.com' } });

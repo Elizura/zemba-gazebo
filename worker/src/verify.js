@@ -12,17 +12,27 @@ const MAX_BILL_CENTS = 1_000_000 * 100; // 1,000,000 ETB
 const SCANS_PER_MINUTE = 20;
 const SCANS_PER_DAY = 3000; // protects the links.et quota from a runaway phone
 
-/** A receipt link from the QR code: must be one of CBE's own receipt hosts. */
+/** A CBE receipt link (from the QR, typed, or read from a photo). Only CBE's own receipt hosts. */
 export function cleanReceiptUrl(value) {
   try {
-    const s = String(value).trim();
-    if (s.length > 2000) return null;
+    const s = String(value ?? '').trim();
+    if (!s || s.length > 2000) return null;
     const u = new URL(s);
-    if (u.protocol !== 'https:' || !CBE_HOSTS.has(u.hostname) || u.username || u.password || u.port) return null;
+    if (u.protocol !== 'https:' || !CBE_HOSTS.has(u.hostname) || u.username || u.password) return null;
+    // CBE's PDF receipts live on apps.cbe.com.et:100; nothing else may name a port.
+    if (u.port && !(u.hostname === 'apps.cbe.com.et' && u.port === '100')) return null;
     return u.toString();
   } catch {
     return null;
   }
+}
+
+const V2_ID = /^v2-[A-Za-z0-9_-]{6,80}$/;
+const FT_REF = /^FT[A-Z0-9]{8,14}$/;
+
+/** The CBE receipt link for an FT number, using the restaurant's own account digits. */
+export function ftReceiptUrl(ref, last8) {
+  return `https://apps.cbe.com.et:100/?id=${ref}${last8}`;
 }
 
 export function cleanTable(value) {
@@ -95,8 +105,16 @@ export async function handleVerify(request, env, cfg, session) {
       if (image.length > MAX_IMAGE_BASE64) throw new HttpError(413, 'Photo is too large.');
       if (!/^[A-Za-z0-9+/]+=*$/.test(image)) throw new HttpError(400, 'Photo could not be read.');
       call = await linksCall(env, '/api/verify-image', { images: [{ imageBase64: image }], expect });
+      // A CBE app screen shows only the FT number (no QR, no Receipt ID): links.et can't look
+      // that up alone, but with the restaurant's own account digits it can.
+      const up = call.data?.upstream;
+      const ref = String(call.data?.detected?.reference || '').toUpperCase().replace(/\s+/g, '');
+      if (up && up.attempted === false && up.reason === 'provider_needs_full_url' && FT_REF.test(ref) && cfg.receiverAccountLast8) {
+        receiptUrl = ftReceiptUrl(ref, cfg.receiverAccountLast8);
+        call = await linksCall(env, '/api/verify', { url: receiptUrl, expect });
+      }
     } else {
-      throw new HttpError(400, 'Scan the receipt QR code or take a photo.');
+      throw new HttpError(400, 'Scan the receipt QR code or take a photo of the receipt screen.');
     }
   } catch (e) {
     if (e instanceof ServiceError) throw new HttpError(503, `${e.message}. Try again in a moment.`, { serviceError: true });
@@ -107,7 +125,13 @@ export async function handleVerify(request, env, cfg, session) {
   let result = call.data;
   if (result && result.source === 'image') {
     const up = result.upstream?.result;
-    result = up ? { ...up, receiverCheck: up.receiverCheck ?? result.receiverCheck } : { ok: false, error: result.upstream?.reason || result.error || 'No CBE receipt found in the photo' };
+    const PHOTO_REASONS = {
+      no_reference: 'no QR code or Receipt ID (v2-...) could be read in the photo; ask the customer to open the receipt or the transaction details and try again',
+      provider_needs_full_url: 'the photo shows only the FT number; ask the customer to open the transaction details so the Receipt ID (v2-...) shows, or the receipt with its QR',
+      unsupported_provider: 'this is not a CBE receipt',
+    };
+    const reason = result.upstream?.reason;
+    result = up ? { ...up, receiverCheck: up.receiverCheck ?? result.receiverCheck } : { ok: false, error: PHOTO_REASONS[reason] || reason || result.error || 'no CBE receipt found in the photo' };
     receiptUrl = receiptUrl || cleanReceiptUrl(call.data.upstream?.url) || null;
   }
 

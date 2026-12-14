@@ -69,7 +69,8 @@ function toRequest(req, body) {
   }
   if (!headers.get('CF-Connecting-IP')) headers.set('CF-Connecting-IP', req.socket.remoteAddress || 'unknown');
   const host = req.headers.host || 'localhost';
-  const proto = req.headers['x-forwarded-proto'] === 'http' ? 'http' : 'https';
+  // Caddy always sends X-Forwarded-Proto: https; a direct local connection is plain http.
+  const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   return new Request(`${proto}://${host}${req.url}`, { method: req.method, headers, body: body && body.length ? body : undefined });
 }
 

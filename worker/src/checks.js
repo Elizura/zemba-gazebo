@@ -125,6 +125,8 @@ export function configFromEnv(env) {
   return {
     receiverName: env.RECEIVER_NAME || 'Zemba Gazebo Plc',
     receiverAccountLast4: String(env.RECEIVER_ACCOUNT_LAST4 || '6348'),
+    // Last 8 digits of the restaurant's CBE account: lets an FT number alone be looked up.
+    receiverAccountLast8: /^\d{8}$/.test(String(env.RECEIVER_ACCOUNT_LAST8 || '')) ? String(env.RECEIVER_ACCOUNT_LAST8) : null,
     maxAgeMinutes: num(env.MAX_AGE_MINUTES, 5),
     maxFutureMinutes: num(env.MAX_FUTURE_MINUTES, 2),
     timeShiftMinutes: num(env.PAYMENT_TIME_SHIFT_MINUTES, 0),

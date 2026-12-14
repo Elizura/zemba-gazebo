@@ -67,7 +67,29 @@
     if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = null;
     $('scanBox').style.display = 'none';
+    $('snapBtn').hidden = true;
   }
+
+  // Customer shows the transaction details or the receipt page (no QR): capture the frame and let
+  // the server read the Receipt ID / link from it. The receipt is still fetched from CBE, never trusted from the picture.
+  function sendImage(canvas) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (code && code.data) return onQr(code.data);
+    verify({ image: canvas.toDataURL('image/jpeg', 0.88) });
+  }
+
+  $('snapBtn').onclick = () => {
+    const video = $('video');
+    if (!stream || video.readyState < 2) return;
+    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    stopScan();
+    if (navigator.vibrate) navigator.vibrate(80);
+    sendImage(canvas);
+  };
 
   async function startScan() {
     if (busy || !detailsReady()) return;
@@ -82,6 +104,7 @@
     video.srcObject = stream;
     await video.play();
     $('scanBox').style.display = 'block';
+    $('snapBtn').hidden = false;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const tick = () => {
@@ -123,9 +146,7 @@
     canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
     const ctx = canvas.getContext('2d');
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
-    if (code && code.data) return onQr(code.data);
-    verify({ image: canvas.toDataURL('image/jpeg', 0.85) });
+    sendImage(canvas);
   };
 
   $('retryBtn').onclick = () => { if (captured) verify(captured); };
@@ -136,7 +157,7 @@
     busy = true; captured = c;
     $('retryBtn').hidden = true;
     $('scanBtn').disabled = true;
-    status('<b>Receipt found.</b> Checking with CBE…');
+    status(c.image ? '<b>Reading the screen…</b> then checking with CBE' : '<b>Receipt found.</b> Checking with CBE…');
     const box = $('result');
     box.style.display = 'none';
     try {

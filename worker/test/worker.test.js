@@ -364,3 +364,22 @@ test('migrations upgrade the database as first deployed, keeping its data', () =
   assert.equal(row.reason_code, 'too_old');
   assert.equal(row.waiter_name, null);
 });
+
+test('photo of an app screen with only an FT number is looked up with our account digits', async () => {
+  env.RECEIVER_ACCOUNT_LAST8 = '10006348';
+  const c = await login();
+  linksResponses.push([200, { ok: false, source: 'image', detected: { provider: 'cbe', reference: 'FT26347CH80H' }, upstream: { attempted: false, reason: 'provider_needs_full_url' } }]);
+  linksResponses.push([200, receiptNow({ reference: 'FT26347CH80H' })]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
+  assert.equal(data.ok, true, JSON.stringify(data));
+  assert.equal(linksRequests[1].url, 'https://links.et/api/verify');
+  assert.equal(JSON.parse(linksRequests[1].init.body).url, 'https://apps.cbe.com.et:100/?id=FT26347CH80H10006348');
+});
+
+test('photo with nothing readable gives a clear reason', async () => {
+  const c = await login();
+  linksResponses.push([200, { ok: false, source: 'image', detected: { provider: 'none' }, upstream: { attempted: false, reason: 'no_reference' } }]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
+  assert.equal(data.ok, false);
+  assert.match(data.reasons[0].message, /Receipt ID/);
+});
