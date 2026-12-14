@@ -142,7 +142,6 @@
       $('tDup').textContent = n(t.duplicates);
       $('bMethod').innerHTML = table(s.byMethod || [], [{ h: 'Method', f: (x) => esc(METHODS[x.method] || x.method) }, ...money]);
       $('bDay').innerHTML = table(s.byDay, [{ h: 'Day', f: (x) => esc(x.day) }, ...money]);
-      $('bReason').innerHTML = table(s.byReason, [{ h: 'Reason', f: (x) => esc(REASONS[x.code] || x.code || 'Other') }, { h: 'Scans', r: 1, f: (x) => n(x.count) }]);
       fillSelect($('fTable'), 'All tables', s.byTable.map((x) => x.table_no).filter(Boolean).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
     } catch (err) {
       $('tTotal').textContent = '–';
