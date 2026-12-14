@@ -58,3 +58,8 @@ export async function cleanup(db, now = Date.now()) {
   await db.prepare('DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)').bind(weekAgo, weekAgo).run();
   await db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(Math.floor(now / 1000) - 86400).run();
 }
+
+export async function allSettings(db) {
+  const { results } = await db.prepare('SELECT key, value FROM settings').all();
+  return Object.fromEntries(results.map((r) => [r.key, r.value]));
+}

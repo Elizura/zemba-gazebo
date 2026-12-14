@@ -133,3 +133,18 @@ export function configFromEnv(env) {
     dayStartHour: num(env.BUSINESS_DAY_START_HOUR, 0),
   };
 }
+
+/** Settings the admin saved on the admin page win over the environment defaults. */
+export function applySettings(cfg, settings) {
+  const out = { ...cfg };
+  const acct = settings.receiver_account;
+  if (settings.receiver_name) out.receiverName = settings.receiver_name;
+  if (acct && /^\d{8,20}$/.test(acct)) {
+    out.receiverAccount = acct;
+    out.receiverAccountLast4 = acct.slice(-4);
+    out.receiverAccountLast8 = acct.slice(-8);
+  }
+  if (settings.max_age_minutes != null && settings.max_age_minutes !== '' && Number.isFinite(Number(settings.max_age_minutes))) out.maxAgeMinutes = Number(settings.max_age_minutes);
+  out.fromAdmin = { name: !!settings.receiver_name, account: !!acct, maxAge: settings.max_age_minutes != null };
+  return out;
+}

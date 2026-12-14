@@ -12,7 +12,7 @@ const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345678
 
 function run(file, timeoutMs) {
   return new Promise((resolve, reject) => {
-    execFile('tesseract', [file, 'stdout', '--psm', '11', '-c', `tessedit_char_whitelist=${WHITELIST}`], { timeout: timeoutMs, maxBuffer: 1 << 20 }, (err, stdout) => {
+    execFile('tesseract', [file, 'stdout', '--psm', '11', '-c', `tessedit_char_whitelist=${WHITELIST}`], { timeout: timeoutMs, maxBuffer: 1 << 20, env: { ...process.env, OMP_THREAD_LIMIT: '1' } }, (err, stdout) => {
       if (err) reject(err);
       else resolve(stdout);
     });

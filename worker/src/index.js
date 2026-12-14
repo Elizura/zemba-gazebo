@@ -6,10 +6,10 @@
 //   /api/admin/  admin API
 //
 // On a custom domain whose name starts with "admin." the admin site is served at "/".
-import { configFromEnv } from './checks.js';
+import { configFromEnv, applySettings } from './checks.js';
 import { businessDay } from './time.js';
 import { HttpError, json, withSecurityHeaders, assertSameOrigin } from './http.js';
-import { cleanup } from './db.js';
+import { cleanup, allSettings } from './db.js';
 import { requireSession } from './sessions.js';
 import { login, logout } from './login.js';
 import { handleVerify, cleanReceiptUrl } from './verify.js';
@@ -39,7 +39,7 @@ async function todayForWaiter(env, cfg, session) {
 }
 
 async function api(request, env, url) {
-  const cfg = configFromEnv(env);
+  const cfg = applySettings(configFromEnv(env), await allSettings(env.DB));
   const { pathname: p } = url;
   const method = request.method;
   if (method !== 'GET' && method !== 'HEAD') assertSameOrigin(request);

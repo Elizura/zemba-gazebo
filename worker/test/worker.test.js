@@ -456,3 +456,48 @@ test('photo with nothing readable is refused without calling links.et', async ()
   assert.match((await res.json()).error, /View receipt/);
   assert.equal(linksRequests.length, 0);
 });
+
+test('admin sets the receiving account: validated, shown, and used for checks and FT lookups', async () => {
+  delete env.RECEIVER_ACCOUNT_LAST8;
+  const admin = await adminLogin();
+  const post = (body) => call('/api/admin/receiver', { method: 'POST', cookie: admin, body });
+  assert.equal((await post({ name: 'X', account: '1000123456348' })).status, 400);
+  assert.equal((await post({ name: 'Zemba <b>', account: '1000123456348' })).status, 400);
+  assert.equal((await post({ name: 'Zemba Gazebo Plc', account: '6348' })).status, 400);
+  assert.equal((await post({ name: 'Zemba Gazebo Plc', account: '1000abc456348' })).status, 400);
+  assert.equal((await post({ name: 'Zemba Gazebo Plc', account: '1000123456348', maxAgeMinutes: -1 })).status, 400);
+  const waiter = await login();
+  assert.equal((await call('/api/admin/receiver', { method: 'POST', cookie: waiter, body: { name: 'Me', account: '1000123456348' } })).status, 401);
+
+  let me = await (await call('/api/admin/me', { cookie: admin })).json();
+  assert.equal(me.settings.ftLookup, false);
+  assert.equal(me.settings.fromAdmin.account, false);
+
+  const ok = await (await post({ name: '  Zemba   Gazebo Plc ', account: '1000 1234 56348', maxAgeMinutes: '7' })).json();
+  assert.equal(ok.ok, true);
+  me = await (await call('/api/admin/me', { cookie: admin })).json();
+  assert.equal(me.settings.receiverName, 'Zemba Gazebo Plc');
+  assert.equal(me.settings.receiverAccount, '1000123456348');
+  assert.equal(me.settings.receiverAccountLast4, '6348');
+  assert.equal(me.settings.maxAgeMinutes, 7);
+  assert.equal(me.settings.ftLookup, true);
+  assert.equal(me.settings.fromAdmin.account, true);
+
+  // FT number read from a photo now uses the admin-set account digits.
+  env.OCR = async () => 'Transaction ID FT26347CH80H';
+  linksResponses.push([200, receiptNow({ reference: 'FT26347CH80H' })]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: waiter, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '625' } })).json();
+  assert.equal(data.ok, true, JSON.stringify(data));
+  assert.equal(JSON.parse(linksRequests.at(-1).init.body).url, 'https://apps.cbe.com.et:100/?id=FT26347CH80H23456348');
+
+  // A different account set by the admin makes the same receipt fail the receiver check, with a warning.
+  const w = await (await post({ name: 'Other Shop', account: '1000999990001' })).json();
+  assert.match(w.warning, /ending 6348/);
+  linksResponses.push([200, receiptNow({ reference: 'FT26347OTHR1' })]);
+  const bad = await (await call('/api/verify', { method: 'POST', cookie: waiter, body: { receiptUrl: QR, table: '6', bill: '625' } })).json();
+  assert.equal(bad.ok, false);
+  assert.equal(bad.reasons[0].code, 'wrong_receiver');
+
+  const act = await (await call('/api/admin/activity', { cookie: admin })).json();
+  assert.ok(act.activity.some((a) => a.action === 'receiver_changed'));
+});

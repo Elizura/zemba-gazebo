@@ -87,6 +87,8 @@ Tests: `cd worker && npm test`. They also run on every push (GitHub Actions).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+The receiving account (name exactly as CBE prints it, full account number) and the time limit are set on the admin page under **Settings**; those values win over the defaults below. The full account number also lets the waiter tool check screens without a QR by their FT number.
+
 | `RECEIVER_NAME` | Zemba Gazebo Plc | Who receipts must be paid to |
 | `RECEIVER_ACCOUNT_LAST4` | 6348 | Last digits of the receiving CBE account |
 | `MAX_AGE_MINUTES` | 5 | Oldest payment accepted, measured to the scan |

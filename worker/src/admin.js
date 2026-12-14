@@ -1,7 +1,8 @@
 // Admin API: everything recorded, with totals and breakdowns over any period.
 import { businessDay } from './time.js';
 import { HttpError, json, readJson, clientIp } from './http.js';
-import { audit, setSetting } from './db.js';
+import { audit, setSetting, allSettings } from './db.js';
+import { configFromEnv, applySettings } from './checks.js';
 import { hashPassword } from './auth.js';
 import { revokeRole, revokeSession } from './sessions.js';
 import { WAITER_PASSWORD_SETTING } from './login.js';
@@ -143,7 +144,15 @@ export async function handleAdmin(request, env, cfg, session, url) {
       role: 'admin',
       expiresAt: session.expires_at,
       today: businessDay(new Date(), cfg.dayStartHour),
-      settings: { receiverName: cfg.receiverName, receiverAccountLast4: cfg.receiverAccountLast4, maxAgeMinutes: cfg.maxAgeMinutes, dayStartHour: cfg.dayStartHour },
+      settings: {
+        receiverName: cfg.receiverName,
+        receiverAccount: cfg.receiverAccount || null,
+        receiverAccountLast4: cfg.receiverAccountLast4,
+        ftLookup: !!cfg.receiverAccountLast8,
+        maxAgeMinutes: cfg.maxAgeMinutes,
+        dayStartHour: cfg.dayStartHour,
+        fromAdmin: cfg.fromAdmin,
+      },
     });
   }
   if (path === '/summary' && method === 'GET') return json(await summary(env, parseRange(url, cfg)));
@@ -181,6 +190,34 @@ export async function handleAdmin(request, env, cfg, session, url) {
     const n = await revokeRole(env.DB, 'waiter');
     await audit(env.DB, { actor: 'admin', action: 'waiter_password_changed', detail: `${n} waiter sessions signed out`, ip });
     return json({ ok: true, revoked: n });
+  }
+
+  if (path === '/receiver' && method === 'POST') {
+    const body = await readJson(request);
+    const name = typeof body.name === 'string' ? body.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
+    const account = typeof body.account === 'string' ? body.account.replace(/[\s-]/g, '') : '';
+    if (name.length < 2 || name.length > 100 || /[<>]/.test(name)) throw new HttpError(400, 'Enter the account name exactly as CBE shows it.');
+    if (!/^\d{10,16}$/.test(account)) throw new HttpError(400, 'Enter the full CBE account number (digits only, usually 13).');
+    let maxAge = null;
+    if (body.maxAgeMinutes !== undefined && body.maxAgeMinutes !== null && body.maxAgeMinutes !== '') {
+      maxAge = Number(body.maxAgeMinutes);
+      if (!Number.isInteger(maxAge) || maxAge < 0 || maxAge > 1440) throw new HttpError(400, 'Time limit must be 0 to 1440 minutes (0 = no limit, for testing).');
+    }
+    const before = applySettings(configFromEnv(env), await allSettings(env.DB));
+    await setSetting(env.DB, 'receiver_name', name);
+    await setSetting(env.DB, 'receiver_account', account);
+    if (maxAge !== null) await setSetting(env.DB, 'max_age_minutes', String(maxAge));
+    await audit(env.DB, {
+      actor: 'admin',
+      action: 'receiver_changed',
+      detail: `${before.receiverName} …${before.receiverAccountLast4} -> ${name} …${account.slice(-4)}${maxAge !== null ? `; time limit ${maxAge || 'off'}` : ''}`,
+      ip,
+    });
+    // Past verified payments show which account they went to: warn if it doesn't match.
+    const last = await env.DB.prepare("SELECT receiver_name, receiver_account FROM payments WHERE status = 'verified' AND receiver_account IS NOT NULL ORDER BY id DESC LIMIT 1").first();
+    const lastDigits = last ? (String(last.receiver_account).match(/(\d+)\s*$/) || [])[1] : null;
+    const warning = lastDigits && !account.endsWith(lastDigits) ? `The last verified payment went to an account ending ${lastDigits}, not ${account.slice(-4)}. Check the number.` : null;
+    return json({ ok: true, warning });
   }
 
   if (path === '/activity' && method === 'GET') {

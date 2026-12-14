@@ -56,6 +56,7 @@
     <nav class="tabs" id="tabs">
       <button type="button" data-tab="payments" class="on">Payments</button>
       <button type="button" data-tab="breakdown">Breakdown</button>
+      <button type="button" data-tab="settings">Settings</button>
       <button type="button" data-tab="access">Staff access</button>
       <button type="button" data-tab="activity">Activity</button>
     </nav>
@@ -92,6 +93,29 @@
       </div>
     </section>
 
+    <section class="card tab" id="tab-settings" hidden>
+      <div class="cols">
+        <div>
+          <h2>Receiving account</h2>
+          <p class="muted">The restaurant's CBE account that customers pay into. A receipt is accepted only if it was paid to this account. Type the name exactly as CBE shows it on a receipt.</p>
+          <form id="recvForm" autocomplete="off">
+            <label for="recvName">Account name (exactly as on the CBE receipt)</label>
+            <input id="recvName" type="text" minlength="2" maxlength="100" placeholder="Zemba Gazebo Plc" required>
+            <label for="recvAcct">Full CBE account number</label>
+            <input id="recvAcct" type="text" inputmode="numeric" maxlength="20" placeholder="1000xxxxxxxxx" required>
+            <label for="recvAge">Time limit in minutes (0 = no limit, for testing only)</label>
+            <input id="recvAge" type="number" min="0" max="1440" step="1" required>
+            <button class="btn" type="submit">Save receiving account</button>
+            <div class="err" id="recvMsg"></div>
+          </form>
+        </div>
+        <div>
+          <h2>In use now</h2>
+          <div id="settings" class="muted"></div>
+        </div>
+      </div>
+    </section>
+
     <section class="card tab" id="tab-access" hidden>
       <div class="cols">
         <div>
@@ -103,8 +127,6 @@
             <button class="btn" type="submit">Change waiter password</button>
             <div class="err" id="pwMsg"></div>
           </form>
-          <h2 class="mt">Settings</h2>
-          <div id="settings" class="muted"></div>
         </div>
         <div>
           <h2>Signed-in devices</h2>

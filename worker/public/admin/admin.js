@@ -30,6 +30,33 @@
     return data;
   }
 
+  // ---- Settings ----
+  function showSettings(s) {
+    const src = (admin) => admin ? '<span class="muted">(set here)</span>' : '<span class="muted">(default)</span>';
+    $('settings').innerHTML = `<p>Paid to: <b>${esc(s.receiverName)}</b> ${src(s.fromAdmin && s.fromAdmin.name)}</p>`
+      + `<p>Account: <b>${s.receiverAccount ? esc(s.receiverAccount) : 'ending ' + esc(s.receiverAccountLast4)}</b> ${src(s.fromAdmin && s.fromAdmin.account)}</p>`
+      + `<p>Time limit: ${s.maxAgeMinutes > 0 ? `<b>${esc(s.maxAgeMinutes)} minutes</b> between payment and scan` : '<b class="warnText">OFF (test mode)</b>'} ${src(s.fromAdmin && s.fromAdmin.maxAge)}</p>`
+      + `<p>Screens without a QR: ${s.ftLookup ? '<b>can be checked</b> by their FT number' : '<b class="warnText">only with a QR or Receipt ID</b> until the full account number is saved'}.</p>`
+      + `<p>Days start at ${esc(s.dayStartHour)}:00 Addis time.</p>`;
+    $('recvName').value = s.receiverName || '';
+    $('recvAcct').value = s.receiverAccount || '';
+    $('recvAge').value = s.maxAgeMinutes;
+    $('testBanner').hidden = s.maxAgeMinutes > 0;
+  }
+  $('recvForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $('recvMsg');
+    msg.className = 'err'; msg.textContent = '';
+    const body = { name: $('recvName').value, account: $('recvAcct').value, maxAgeMinutes: $('recvAge').value };
+    try {
+      const r = await api('/api/admin/receiver', { method: 'POST', body: JSON.stringify(body) });
+      const me = await api('/api/admin/me');
+      showSettings(me.settings);
+      msg.className = r.warning ? 'err' : 'ok-msg';
+      msg.textContent = r.warning ? `Saved, but check: ${r.warning}` : 'Saved. New scans use this account now.';
+    } catch (err) { msg.textContent = err.message; }
+  };
+
   // ---- Login ----
   function signedOut() {
     $('loginView').hidden = false; $('appView').hidden = true; $('logout').hidden = true;
@@ -37,9 +64,7 @@
   async function signedIn() {
     const me = await api('/api/admin/me');
     today = me.today;
-    const s = me.settings;
-    $('settings').innerHTML = `Receipts must be paid to <b>${esc(s.receiverName)}</b>, CBE account ending <b>${esc(s.receiverAccountLast4)}</b>, ${s.maxAgeMinutes > 0 ? `at most <b>${esc(s.maxAgeMinutes)} minutes</b> before the scan.` : '<b class="warnText">with NO time limit (test mode, MAX_AGE_MINUTES=0)</b>.'} Days start at ${esc(s.dayStartHour)}:00 Addis time. These are changed in the Worker settings (see README).`;
-    $('testBanner').hidden = s.maxAgeMinutes > 0;
+    showSettings(me.settings);
     $('loginView').hidden = true; $('appView').hidden = false; $('logout').hidden = false;
     preset('today');
   }
@@ -228,7 +253,7 @@
   };
 
   // ---- Activity ----
-  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)' };
+  const ACTIONS = { login: 'Logged in', login_failed: 'Wrong password', logout: 'Logged out', export: 'Downloaded CSV', revoke_session: 'Signed out a device', revoke_all_waiters: 'Signed out all waiters', waiter_password_changed: 'Changed waiter password', verify_service_error: 'Receipt check failed (service problem)', receiver_changed: 'Changed receiving account' };
   async function loadActivity() {
     try {
       const { activity } = await api('/api/admin/activity');
