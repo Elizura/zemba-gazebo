@@ -45,8 +45,9 @@
         <div><label for="bill">Bill (ETB)</label><input id="bill" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></div>
       </div>
       <button class="btn ghost" type="button" id="scanBtn">Scan receipt QR</button>
-      <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint" id="scanHint">Point at the QR, or at the Receipt ID screen</div></div>
-      <button class="btn" type="button" id="snapBtn" hidden>No QR? Capture this screen</button>
+      <p class="muted">The customer taps <b>View receipt</b> in the CBE app and shows the QR.</p>
+      <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint" id="scanHint">Point at the QR on the CBE receipt</div></div>
+      <button class="btn" type="button" id="snapBtn" hidden>QR won't scan? Capture it</button>
       <button class="link" type="button" id="photoBtn">Camera not working? Take a photo instead</button>
       <input type="file" id="photo" accept="image/*" capture="environment" hidden>
       <div class="got" id="got"></div>

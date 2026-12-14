@@ -46,7 +46,7 @@ export function json(data, status = 200, headers = {}) {
   });
 }
 
-const MAX_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_BODY_BYTES = 64 * 1024; // JSON only: receipt links, logins, settings
 
 /** Parse a JSON body, refusing anything that is not a JSON object or is too large. */
 export async function readJson(request) {

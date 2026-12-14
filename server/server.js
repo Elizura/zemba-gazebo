@@ -14,8 +14,6 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import app from '../worker/src/index.js';
 import { openDatabase, d1, migrate, backup } from './sqlite-d1.js';
-import { ocrImage } from './ocr.js';
-import { execFileSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(here, '..', 'worker', 'public');
@@ -144,14 +142,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes('--migrate-only')) process.exit(0);
 
   const env = buildEnv(process.env, db);
-  // Our own photo reading (Tesseract), if installed: screen captures then skip links.et's slow photo endpoint.
-  try {
-    execFileSync('tesseract', ['--version'], { stdio: 'ignore' });
-    if (process.env.OCR !== 'off') env.OCR = (b64) => ocrImage(b64);
-    console.log(env.OCR ? 'photo reading: tesseract' : 'photo reading: off (OCR=off)');
-  } catch {
-    console.warn('photo reading: tesseract not installed, photos go to links.et');
-  }
   for (const k of ['LINKS_API_KEY', 'WAITER_PASSWORD', 'ADMIN_PASSWORD']) if (!env[k]) console.warn(`warning: ${k} is not set`);
 
   const port = Number(process.env.PORT || 8787);

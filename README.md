@@ -30,7 +30,7 @@ worker/
 
 ## How a payment is verified
 
-The waiter types the table and bill, then scans the QR on the customer's CBE receipt. Verification starts by itself. The Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
+The waiter types the table and bill, then scans the QR on the customer's CBE receipt. Only the QR is accepted: if the customer shows the app's "Transaction detail" screen, the waiter asks them to tap **View receipt**, which shows the receipt with its QR. Verification starts by itself. The Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
 
 1. Status is COMPLETED, and it is a CBE receipt (other banks are refused).
 2. It was paid to **Zemba Gazebo Plc**, account ending **6348**.
@@ -47,7 +47,7 @@ Every scan is stored, accepted or not, with the waiter's name, the table, the re
 - **Lockout:** 5 wrong admin passwords (10 for waiters) from one IP blocks that IP for 15 minutes. Every login, failure, sign-out, password change and CSV export goes in the activity log.
 - **Rate limits:** 20 scans a minute per phone, 3,000 a day overall, to protect the links.et quota.
 - **Cross-site requests** are refused: every POST must come from the app's own origin, as JSON.
-- **Input checks** on every field (table, bill, name, receipt link host, photo size and format, date ranges). The links.et key is only ever sent to links.et.
+- **Input checks** on every field (table, bill, name, receipt link host, date ranges). The links.et key is only ever sent to links.et.
 - **Headers:** strict Content-Security-Policy (no inline scripts), HSTS, no framing, no referrer, camera only for the app itself, `noindex`.
 - **Errors** are logged on the Worker with a request id; the browser gets a plain message, never internals.
 - The waiter password can be changed from the admin site (stored as a PBKDF2 hash). Changing it signs every waiter out.
@@ -87,7 +87,7 @@ Tests: `cd worker && npm test`. They also run on every push (GitHub Actions).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-The receiving account (name exactly as CBE prints it, full account number) and the time limit are set on the admin page under **Settings**; those values win over the defaults below. The full account number also lets the waiter tool check screens without a QR by their FT number.
+The receiving account (name exactly as CBE prints it, full account number) and the time limit are set on the admin page under **Settings**; those values win over the defaults below.
 
 | `RECEIVER_NAME` | Zemba Gazebo Plc | Who receipts must be paid to |
 | `RECEIVER_ACCOUNT_LAST4` | 6348 | Last digits of the receiving CBE account |

@@ -148,7 +148,6 @@ export async function handleAdmin(request, env, cfg, session, url) {
         receiverName: cfg.receiverName,
         receiverAccount: cfg.receiverAccount || null,
         receiverAccountLast4: cfg.receiverAccountLast4,
-        ftLookup: !!cfg.receiverAccountLast8,
         maxAgeMinutes: cfg.maxAgeMinutes,
         dayStartHour: cfg.dayStartHour,
         fromAdmin: cfg.fromAdmin,

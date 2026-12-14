@@ -282,7 +282,7 @@ test('bad input is refused before calling links.et', async () => {
     { receiptUrl: QR, table: '<b>', bill: '10' },
     { receiptUrl: QR, table: '1', bill: '0' },
     { receiptUrl: QR, table: '1', bill: '99999999' },
-    { image: 'not base64!!', table: '1', bill: '10' },
+    { image: 'data:image/jpeg;base64,AAAA', table: '1', bill: '10' },
     { table: '1', bill: '10' },
   ];
   for (const body of bad) {
@@ -314,14 +314,6 @@ test('poll URL on another host is never called with our key', async () => {
   const res = await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '3', bill: '625' } });
   assert.equal(res.status, 503);
   assert.equal(linksRequests.length, 1);
-});
-
-test('photo fallback reads upstream.result', async () => {
-  const c = await login();
-  linksResponses.push([200, { ok: true, source: 'image', detected: { provider: 'cbe' }, upstream: { attempted: true, url: QR, result: receiptNow() } }]);
-  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
-  assert.equal(data.ok, true, JSON.stringify(data));
-  assert.equal(linksRequests[0].url, 'https://links.et/api/verify-image');
 });
 
 test('quota problem is reported as a service error, not a fake receipt', async () => {
@@ -363,25 +355,6 @@ test('migrations upgrade the database as first deployed, keeping its data', () =
   const row = db.prepare('SELECT reason_code, waiter_name FROM payments').get();
   assert.equal(row.reason_code, 'too_old');
   assert.equal(row.waiter_name, null);
-});
-
-test('photo of an app screen with only an FT number is looked up with our account digits', async () => {
-  env.RECEIVER_ACCOUNT_LAST8 = '10006348';
-  const c = await login();
-  linksResponses.push([200, { ok: false, source: 'image', detected: { provider: 'cbe', reference: 'FT26347CH80H' }, upstream: { attempted: false, reason: 'provider_needs_full_url' } }]);
-  linksResponses.push([200, receiptNow({ reference: 'FT26347CH80H' })]);
-  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
-  assert.equal(data.ok, true, JSON.stringify(data));
-  assert.equal(linksRequests[1].url, 'https://links.et/api/verify');
-  assert.equal(JSON.parse(linksRequests[1].init.body).url, 'https://apps.cbe.com.et:100/?id=FT26347CH80H10006348');
-});
-
-test('photo with nothing readable gives a clear reason', async () => {
-  const c = await login();
-  linksResponses.push([200, { ok: false, source: 'image', detected: { provider: 'none' }, upstream: { attempted: false, reason: 'no_reference' } }]);
-  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '5', bill: '625' } })).json();
-  assert.equal(data.ok, false);
-  assert.match(data.reasons[0].message, /Receipt ID/);
 });
 
 test('a dropped connection to links.et is retried once with the same idempotency key', async () => {
@@ -426,39 +399,7 @@ test('links.et 502 "bank has no such receipt" is a rejection, not an outage', as
   assert.equal(env.DB.raw.prepare("SELECT reason_code FROM payments").get().reason_code, 'not_found');
 });
 
-test('photo read on our server: FT number + our account digits goes the fast link path', async () => {
-  env.RECEIVER_ACCOUNT_LAST8 = '10006348';
-  env.OCR = async () => 'TRANSACTION DETAIL\nTransaction ID\nFT26347CH80H\nReceipt ID\nv2-hfHCxOAZqgiEyOolllcu\n';
-  const c = await login();
-  linksResponses.push([200, receiptNow({ reference: 'FT26347CH80H' })]);
-  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } })).json();
-  assert.equal(data.ok, true, JSON.stringify(data));
-  assert.equal(linksRequests.length, 1);
-  assert.equal(linksRequests[0].url, 'https://links.et/api/verify', 'never the slow photo endpoint');
-  assert.equal(JSON.parse(linksRequests[0].init.body).url, 'https://apps.cbe.com.et:100/?id=FT26347CH80H10006348');
-});
-
-test('photo read on our server: Receipt ID used when FT digits are not set; misread gets a clear message', async () => {
-  env.OCR = async () => 'Receipt ID v2-hfHCxOAZqgiEyOolllcu';
-  const c = await login();
-  linksResponses.push([502, { ok: false, providerKey: 'cbe', error: 'upstream returned HTTP 500' }]);
-  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } })).json();
-  assert.equal(JSON.parse(linksRequests[0].init.body).url, 'https://mbreciept.cbe.com.et/v2-hfHCxOAZqgiEyOolllcu');
-  assert.equal(data.ok, false);
-  assert.match(data.reasons[0].message, /misread/);
-});
-
-test('photo with nothing readable is refused without calling links.et', async () => {
-  env.OCR = async () => 'Hello Elisur Commercial Bank of Ethiopia';
-  const c = await login();
-  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } });
-  assert.equal(res.status, 422);
-  assert.match((await res.json()).error, /View receipt/);
-  assert.equal(linksRequests.length, 0);
-});
-
-test('admin sets the receiving account: validated, shown, and used for checks and FT lookups', async () => {
-  delete env.RECEIVER_ACCOUNT_LAST8;
+test('admin sets the receiving account: validated, shown, and used for the receiver check', async () => {
   const admin = await adminLogin();
   const post = (body) => call('/api/admin/receiver', { method: 'POST', cookie: admin, body });
   assert.equal((await post({ name: 'X', account: '1000123456348' })).status, 400);
@@ -470,7 +411,6 @@ test('admin sets the receiving account: validated, shown, and used for checks an
   assert.equal((await call('/api/admin/receiver', { method: 'POST', cookie: waiter, body: { name: 'Me', account: '1000123456348' } })).status, 401);
 
   let me = await (await call('/api/admin/me', { cookie: admin })).json();
-  assert.equal(me.settings.ftLookup, false);
   assert.equal(me.settings.fromAdmin.account, false);
 
   const ok = await (await post({ name: '  Zemba   Gazebo Plc ', account: '1000 1234 56348', maxAgeMinutes: '7' })).json();
@@ -480,15 +420,12 @@ test('admin sets the receiving account: validated, shown, and used for checks an
   assert.equal(me.settings.receiverAccount, '1000123456348');
   assert.equal(me.settings.receiverAccountLast4, '6348');
   assert.equal(me.settings.maxAgeMinutes, 7);
-  assert.equal(me.settings.ftLookup, true);
   assert.equal(me.settings.fromAdmin.account, true);
 
-  // FT number read from a photo now uses the admin-set account digits.
-  env.OCR = async () => 'Transaction ID FT26347CH80H';
+  // A receipt paid to that account is accepted.
   linksResponses.push([200, receiptNow({ reference: 'FT26347CH80H' })]);
-  const data = await (await call('/api/verify', { method: 'POST', cookie: waiter, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '625' } })).json();
+  const data = await (await call('/api/verify', { method: 'POST', cookie: waiter, body: { receiptUrl: QR, table: '6', bill: '625' } })).json();
   assert.equal(data.ok, true, JSON.stringify(data));
-  assert.equal(JSON.parse(linksRequests.at(-1).init.body).url, 'https://apps.cbe.com.et:100/?id=FT26347CH80H23456348');
 
   // A different account set by the admin makes the same receipt fail the receiver check, with a warning.
   const w = await (await post({ name: 'Other Shop', account: '1000999990001' })).json();
@@ -500,4 +437,12 @@ test('admin sets the receiving account: validated, shown, and used for checks an
 
   const act = await (await call('/api/admin/activity', { cookie: admin })).json();
   assert.ok(act.activity.some((a) => a.action === 'receiver_changed'));
+});
+
+test('no QR: the waiter is told to have the customer open the receipt', async () => {
+  const c = await login();
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /View receipt/);
+  assert.equal(linksRequests.length, 0);
 });

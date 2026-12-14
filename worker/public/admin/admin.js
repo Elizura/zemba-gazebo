@@ -36,7 +36,6 @@
     $('settings').innerHTML = `<p>Paid to: <b>${esc(s.receiverName)}</b> ${src(s.fromAdmin && s.fromAdmin.name)}</p>`
       + `<p>Account: <b>${s.receiverAccount ? esc(s.receiverAccount) : 'ending ' + esc(s.receiverAccountLast4)}</b> ${src(s.fromAdmin && s.fromAdmin.account)}</p>`
       + `<p>Time limit: ${s.maxAgeMinutes > 0 ? `<b>${esc(s.maxAgeMinutes)} minutes</b> between payment and scan` : '<b class="warnText">OFF (test mode)</b>'} ${src(s.fromAdmin && s.fromAdmin.maxAge)}</p>`
-      + `<p>Screens without a QR: ${s.ftLookup ? '<b>can be checked</b> by their FT number' : '<b class="warnText">only with a QR or Receipt ID</b> until the full account number is saved'}.</p>`
       + `<p>Days start at ${esc(s.dayStartHour)}:00 Addis time.</p>`;
     $('recvName').value = s.receiverName || '';
     $('recvAcct').value = s.receiverAccount || '';

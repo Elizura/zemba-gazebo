@@ -8,12 +8,11 @@ import { sha256hex } from './auth.js';
 
 const LINKS_BASE = 'https://links.et';
 const CBE_HOSTS = new Set(['mbreciept.cbe.com.et', 'apps.cbe.com.et', 'mb.cbe.com.et']);
-const MAX_IMAGE_BASE64 = 5 * 1024 * 1024;
 const MAX_BILL_CENTS = 1_000_000 * 100; // 1,000,000 ETB
 const SCANS_PER_MINUTE = 20;
 const SCANS_PER_DAY = 3000; // protects the links.et quota from a runaway phone
 
-/** A CBE receipt link (from the QR, typed, or read from a photo). Only CBE's own receipt hosts. */
+/** A CBE receipt link, from the receipt's QR code. Only CBE's own receipt hosts. */
 export function cleanReceiptUrl(value) {
   try {
     const s = String(value ?? '').trim();
@@ -26,32 +25,6 @@ export function cleanReceiptUrl(value) {
   } catch {
     return null;
   }
-}
-
-/**
- * Our own text reading of a receipt photo (env.OCR, available on the VPS server).
- * Returns { ft, v2 } (either may be null), or null if reading is unavailable or failed.
- */
-async function readIdsFromPhoto(env, imageBase64) {
-  const t0 = Date.now();
-  try {
-    const text = await env.OCR(imageBase64);
-    const ft = (text.match(/\bFT\d{5}[A-Z0-9]{5}\b/) || [])[0] || null;
-    const v2raw = (text.match(/\bv2-[A-Za-z0-9]{10,40}/) || [])[0] || null;
-    log({ call: 'ocr', ms: Date.now() - t0, ft: !!ft, v2: !!v2raw });
-    return { ft, v2: v2raw && V2_ID.test(v2raw) ? v2raw : null };
-  } catch (e) {
-    log({ call: 'ocr', ms: Date.now() - t0, error: String(e?.code || e?.message || e).slice(0, 80) });
-    return null;
-  }
-}
-
-const V2_ID = /^v2-[A-Za-z0-9_-]{6,80}$/;
-const FT_REF = /^FT[A-Z0-9]{8,14}$/;
-
-/** The CBE receipt link for an FT number, using the restaurant's own account digits. */
-export function ftReceiptUrl(ref, last8) {
-  return `https://apps.cbe.com.et:100/?id=${ref}${last8}`;
 }
 
 export function cleanTable(value) {
@@ -69,8 +42,6 @@ class ServiceError extends Error {
 }
 
 const FIRST_CALL_TIMEOUT_MS = 40000; // links.et holds the request up to waitMs while CBE answers
-// Reading a photo (links.et's AI finds the Receipt ID, then asks CBE) is much slower than a QR link.
-const IMAGE_CALL_TIMEOUT_MS = 80000;
 const LINKS_WAIT_MS = 25000;
 const TOTAL_BUDGET_MS = 85000; // first call + polling, before telling the waiter to try again
 
@@ -87,10 +58,7 @@ async function fetchJson(url, init, timeoutMs, label) {
     const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
     log({ call: label, error: timedOut ? 'timeout' : 'network', cause: String(e?.cause?.code || e?.message || e).slice(0, 120), ms: Date.now() - t0 });
     if (timedOut) {
-      const what = label.includes('verify-image')
-        ? `Reading the photo took longer than ${Math.round(timeoutMs / 1000)} seconds at the verification service (links.et)`
-        : `No answer from the verification service (links.et) or CBE within ${Math.round(timeoutMs / 1000)} seconds`;
-      throw new ServiceError('timeout', what, label);
+      throw new ServiceError('timeout', `No answer from the verification service (links.et) or CBE within ${Math.round(timeoutMs / 1000)} seconds`, label);
     }
     throw new ServiceError('network', 'Could not reach the verification service', String(e?.cause?.code || e?.message || ''));
   }
@@ -111,7 +79,7 @@ async function linksCall(env, path, body, idempotencyKey) {
   const started = Date.now();
   const headers = { 'Content-Type': 'application/json', 'x-api-key': env.LINKS_API_KEY, 'Idempotency-Key': idempotencyKey };
   const init = { method: 'POST', headers, body: JSON.stringify({ ...body, waitMs: LINKS_WAIT_MS }) };
-  const timeoutMs = path === '/api/verify-image' ? IMAGE_CALL_TIMEOUT_MS : FIRST_CALL_TIMEOUT_MS;
+  const timeoutMs = FIRST_CALL_TIMEOUT_MS;
   let first;
   try {
     first = await fetchJson(LINKS_BASE + path, init, timeoutMs, path);
@@ -143,7 +111,7 @@ async function linksCall(env, path, body, idempotencyKey) {
   return { httpStatus: first.res.status, data };
 }
 
-const SERVICE_ERRORS = new Set(['missing_key', 'invalid_key', 'revoked_key', 'rate_limited', 'quota_exceeded', 'image_cap_reached', 'ocr_daily_cap_reached', 'ai_not_configured']);
+const SERVICE_ERRORS = new Set(['missing_key', 'invalid_key', 'revoked_key', 'rate_limited', 'quota_exceeded']);
 
 /** Same waiter session + same receipt + same bill = same links.et request. */
 async function idemKey(session, input, billCents) {
@@ -168,46 +136,17 @@ export async function handleVerify(request, env, cfg, session) {
 
   const expect = { receiverName: cfg.receiverName, amount: billCents / 100 };
   let receiptUrl = null;
-  let readFromPhoto = null; // 'ft' or 'v2' when we read the id from a photo ourselves
   let call;
   try {
-    if (body.receiptUrl) {
-      receiptUrl = cleanReceiptUrl(body.receiptUrl);
-      if (!receiptUrl) throw new HttpError(400, 'That QR code is not a CBE receipt.');
-      call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
-    } else if (body.image) {
-      const image = String(body.image).replace(/^data:image\/[a-z+.-]+;base64,/i, '');
-      if (image.length > MAX_IMAGE_BASE64) throw new HttpError(413, 'Photo is too large.');
-      if (!/^[A-Za-z0-9+/]+=*$/.test(image)) throw new HttpError(400, 'Photo could not be read.');
-      const read = env.OCR ? await readIdsFromPhoto(env, image) : null;
-      if (read && (read.ft && cfg.receiverAccountLast8)) {
-        // FT numbers are read reliably; with our own account digits CBE shows the receipt only
-        // if the money went to (or came from) the restaurant's account.
-        receiptUrl = ftReceiptUrl(read.ft, cfg.receiverAccountLast8);
-        readFromPhoto = 'ft';
-        call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
-      } else if (read && read.v2) {
-        receiptUrl = `https://mbreciept.cbe.com.et/${read.v2}`;
-        readFromPhoto = 'v2';
-        call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
-      } else if (read) {
-        throw new HttpError(422, read.ft
-          ? 'The photo shows only the FT number, which is not set up yet. Ask the customer to tap "View receipt" and scan its QR.'
-          : 'Could not find the Receipt ID or FT number in the photo. Ask the customer to tap "View receipt" and scan its QR, or hold the camera closer to the transaction details.');
-      } else {
-        call = await linksCall(env, '/api/verify-image', { images: [{ imageBase64: image }], expect }, await idemKey(session, image, billCents));
-        // A CBE app screen shows only the FT number (no QR, no Receipt ID): links.et can't look
-        // that up alone, but with the restaurant's own account digits it can.
-        const up = call.data?.upstream;
-        const ref = String(call.data?.detected?.reference || '').toUpperCase().replace(/\s+/g, '');
-        if (up && up.attempted === false && up.reason === 'provider_needs_full_url' && FT_REF.test(ref) && cfg.receiverAccountLast8) {
-          receiptUrl = ftReceiptUrl(ref, cfg.receiverAccountLast8);
-          call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
-        }
-      }
-    } else {
-      throw new HttpError(400, 'Scan the receipt QR code or take a photo of the receipt screen.');
+    // Only the QR on CBE's receipt is accepted: the app's "Transaction detail" screen has no QR,
+    // and the customer gets the receipt (with its QR) by tapping "View receipt".
+    receiptUrl = cleanReceiptUrl(body.receiptUrl);
+    if (!receiptUrl) {
+      throw new HttpError(400, body.receiptUrl
+        ? 'That QR code is not a CBE receipt.'
+        : 'No receipt QR found. Ask the customer to tap "View receipt" and show the QR.');
     }
+    call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
   } catch (e) {
     if (e instanceof ServiceError) {
       await audit(env.DB, { actor: `waiter:${session.waiter_name}`, action: 'verify_service_error', detail: `${e.kind}${e.detail ? ' ' + e.detail : ''}; table ${tableNo}`, ip: clientIp(request) });
@@ -217,19 +156,7 @@ export async function handleVerify(request, env, cfg, session) {
     throw e;
   }
 
-  // verify-image wraps the bank result in upstream.result.
-  let result = call.data;
-  if (result && result.source === 'image') {
-    const up = result.upstream?.result;
-    const PHOTO_REASONS = {
-      no_reference: 'no QR code or Receipt ID (v2-...) could be read in the photo; ask the customer to open the receipt or the transaction details and try again',
-      provider_needs_full_url: 'the photo shows only the FT number; ask the customer to open the transaction details so the Receipt ID (v2-...) shows, or the receipt with its QR',
-      unsupported_provider: 'this is not a CBE receipt',
-    };
-    const reason = result.upstream?.reason;
-    result = up ? { ...up, receiverCheck: up.receiverCheck ?? result.receiverCheck } : { ok: false, error: PHOTO_REASONS[reason] || reason || result.error || 'no CBE receipt found in the photo' };
-    receiptUrl = receiptUrl || cleanReceiptUrl(call.data.upstream?.url) || null;
-  }
+  const result = call.data;
 
   const code = call.data?.code || call.data?.error?.code;
   // 502 with a JSON answer is links.et saying the bank had no valid receipt: that is a "no",
@@ -243,10 +170,6 @@ export async function handleVerify(request, env, cfg, session) {
   const ref = result?.receipt?.reference || result?.receipt?.vatReceiptNo || null;
   const already = ref ? await env.DB.prepare("SELECT table_no, created_at FROM payments WHERE reference = ? AND status = 'verified'").bind(ref).first() : null;
   const outcome = evaluate({ result, billCents, scannedAt, config: cfg, alreadyVerified: already });
-  if (!outcome.ok && readFromPhoto === 'v2' && outcome.reasons[0]?.code === 'not_found') {
-    // Receipt IDs mix look-alike letters (0/O, l/I); our reading may be off by one character.
-    outcome.reasons[0].message = 'CBE has no receipt with the Receipt ID read from the photo (it may have been misread). Ask the customer to tap "View receipt" and scan its QR.';
-  }
   const r = outcome.receipt || {};
   const row = {
     created_at: scannedAt.toISOString(),

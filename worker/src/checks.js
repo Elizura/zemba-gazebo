@@ -125,8 +125,6 @@ export function configFromEnv(env) {
   return {
     receiverName: env.RECEIVER_NAME || 'Zemba Gazebo Plc',
     receiverAccountLast4: String(env.RECEIVER_ACCOUNT_LAST4 || '6348'),
-    // Last 8 digits of the restaurant's CBE account: lets an FT number alone be looked up.
-    receiverAccountLast8: /^\d{8}$/.test(String(env.RECEIVER_ACCOUNT_LAST8 || '')) ? String(env.RECEIVER_ACCOUNT_LAST8) : null,
     maxAgeMinutes: num(env.MAX_AGE_MINUTES, 5),
     maxFutureMinutes: num(env.MAX_FUTURE_MINUTES, 2),
     timeShiftMinutes: num(env.PAYMENT_TIME_SHIFT_MINUTES, 0),
@@ -142,7 +140,6 @@ export function applySettings(cfg, settings) {
   if (acct && /^\d{8,20}$/.test(acct)) {
     out.receiverAccount = acct;
     out.receiverAccountLast4 = acct.slice(-4);
-    out.receiverAccountLast8 = acct.slice(-8);
   }
   if (settings.max_age_minutes != null && settings.max_age_minutes !== '' && Number.isFinite(Number(settings.max_age_minutes))) out.maxAgeMinutes = Number(settings.max_age_minutes);
   out.fromAdmin = { name: !!settings.receiver_name, account: !!acct, maxAge: settings.max_age_minutes != null };

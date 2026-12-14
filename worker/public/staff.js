@@ -5,7 +5,7 @@
   const etb = (c) => (c == null ? '?' : (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ETB');
   const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Addis_Ababa' }) : '');
   let me = null;
-  let captured = null; // { receiptUrl } or { image }
+  let captured = null; // { receiptUrl }
   let stream = null;
   let busy = false;
 
@@ -51,7 +51,7 @@
     } catch (err) { $('loginErr').textContent = err.message; }
   };
 
-  // ---- Capture: live QR scan, or photo fallback. ----
+  // ---- Capture: live QR scan, or a still picture searched for the QR. ----
   function status(text) {
     $('got').style.display = text ? 'block' : 'none';
     $('got').innerHTML = text || '';
@@ -70,10 +70,8 @@
     $('snapBtn').hidden = true;
   }
 
-  // Customer shows the transaction details or the receipt page (no QR): capture the frame and let
-  // the server read the Receipt ID / link from it. The receipt is still fetched from CBE, never trusted from the picture.
-  // Look hard for a QR in the picture first: a QR goes straight to CBE in about a second,
-  // while reading a photo with AI at links.et can take close to a minute.
+  // Live scanning can miss a QR (glare, small screen): look hard for it in a still picture.
+  // Only the QR on CBE's receipt is accepted; nothing is read from the picture itself.
   function findQr(canvas) {
     const tries = [[1, 0, 0, 1], [0.6, 0.2, 0.2, 1], [0.6, 0.2, 0.2, 2]]; // whole picture, centre crop, centre crop enlarged
     for (const [frac, fx, fy, zoom] of tries) {
@@ -91,12 +89,11 @@
   function sendImage(canvas) {
     const qr = findQr(canvas);
     if (qr) return onQr(qr);
-    // Smaller upload, still sharp enough to read a Receipt ID.
-    const scale = Math.min(1, 1280 / Math.max(canvas.width, canvas.height));
-    const out = document.createElement('canvas');
-    out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
-    out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
-    verify({ image: out.toDataURL('image/jpeg', 0.82) });
+    const box = $('result');
+    box.className = 'result warn';
+    box.innerHTML = '<h2>No QR found</h2><div>Ask the customer to tap <b>View receipt</b> in the CBE app and show the receipt with its QR code, then scan again.</div>';
+    box.style.display = 'block';
+    status('');
   }
 
   $('snapBtn').onclick = () => {
@@ -177,7 +174,7 @@
     busy = true; captured = c;
     $('retryBtn').hidden = true;
     $('scanBtn').disabled = true;
-    status(c.image ? '<b>No QR found, reading the receipt details…</b>' : '<b>Receipt found.</b> Checking with CBE…');
+    status('<b>Receipt found.</b> Checking with CBE…');
     const box = $('result');
     box.style.display = 'none';
     try {
