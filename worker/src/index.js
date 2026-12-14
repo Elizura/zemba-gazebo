@@ -106,6 +106,7 @@ async function handleVerify(request, env, cfg) {
     receiver_account: r.receiverAccount ?? null,
     paid_at: r.paidAt && !Number.isNaN(r.paidAt.getTime()) ? r.paidAt.toISOString() : null,
     receipt_url: receiptUrl || result?.resolvedUrl || null,
+    receipt_json: result?.receipt ? JSON.stringify({ ...result.receipt, fetchedAt: result.fetchedAt ?? null }) : null,
   };
 
   const cols = Object.keys(row);
@@ -124,12 +125,13 @@ async function handleVerify(request, env, cfg) {
     }
   }
 
-  return { status: 200, data: { ok: outcome.ok, reasons: outcome.reasons, tipCents: outcome.tipCents, payment: row } };
+  const { receipt_json, ...payment } = row;
+  return { status: 200, data: { ok: outcome.ok, reasons: outcome.reasons, tipCents: outcome.tipCents, payment } };
 }
 
 async function handleDay(url, env, cfg) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : businessDay(new Date(), cfg.dayStartHour);
-  const { results } = await env.DB.prepare('SELECT * FROM payments WHERE business_day = ? ORDER BY created_at DESC').bind(day).all();
+  const { results } = await env.DB.prepare('SELECT id, created_at, business_day, status, reasons, table_no, note, bill_cents, amount_cents, reference, payer_name, payer_account, receiver_name, receiver_account, paid_at, receipt_url FROM payments WHERE business_day = ? ORDER BY created_at DESC').bind(day).all();
   const verified = results.filter((p) => p.status === 'verified');
   const totalCents = verified.reduce((s, p) => s + (p.amount_cents || 0), 0);
   const billsCents = verified.reduce((s, p) => s + (p.bill_cents || 0), 0);

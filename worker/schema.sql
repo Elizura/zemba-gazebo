@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS payments (
   receiver_name    TEXT,
   receiver_account TEXT,
   paid_at          TEXT,                      -- bank payment time, UTC ISO
-  receipt_url      TEXT
+  receipt_url      TEXT,
+  receipt_json     TEXT                       -- full bank receipt data, for records
 );
 
 -- One FT number can be revenue only once.

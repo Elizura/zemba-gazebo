@@ -8,6 +8,8 @@ Waiters open the staff page (served by the Worker, or at `/staff/` on the websit
 4. The bank payment time is no more than **5 minutes** before the scan. When CBE shows the time to the minute only, the rest of that minute is allowed.
 5. The FT reference has not already been accepted (enforced by a unique index in the database).
 
+The waiter fills in the table and bill first; scanning the QR then verifies by itself, with no button and no link shown. Each scan keeps the CBE receipt link and the full receipt data CBE returned, in the database, for records.
+
 Accepted payments are that day's revenue (Addis Ababa calendar day). Rejected scans are kept, with the reason, but not counted.
 
 ```
@@ -40,6 +42,10 @@ npm run deploy                           # prints https://zemba-receipts.<you>.w
 Open the address `npm run deploy` printed: the Worker serves the staff page itself, so that's the waiters' page. Bookmark it or add it to the phone's home screen.
 
 To serve the page from GitHub Pages at `/staff/` instead, put the Worker address in `staff/config.js` and add the Pages origin to `ALLOWED_ORIGINS` in `wrangler.toml`, then redeploy.
+
+## Updating an existing install
+
+Databases created before `receipt_json` existed need one migration: `npm run db:migrate`, then `npm run deploy`.
 
 ## Settings (`worker/wrangler.toml`)
 

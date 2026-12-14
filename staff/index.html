@@ -92,7 +92,7 @@ input:focus{outline:none;border-color:var(--or)}
       <button class="link" type="button" id="photoBtn">Camera not working? Take a photo instead</button>
       <input type="file" id="photo" accept="image/*" capture="environment" hidden>
       <div class="got" id="got"></div>
-      <button class="btn" type="submit" id="verifyBtn" disabled>Verify payment</button>
+      <button class="btn" type="button" id="retryBtn" hidden>Try again</button>
       <div class="err" id="payErr"></div>
     </form>
 
@@ -145,12 +145,17 @@ input:focus{outline:none;border-color:var(--or)}
     } catch (err) { $('loginErr').textContent = err.message; }
   };
 
-  // ---- Capture: live QR scan, or photo fallback ----
-  function setCaptured(c, text) {
-    captured = c;
-    $('got').style.display = c ? 'block' : 'none';
+  // ---- Capture: live QR scan, or photo fallback. Verifying starts by itself. ----
+  let busy = false;
+  function status(text) {
+    $('got').style.display = text ? 'block' : 'none';
     $('got').innerHTML = text || '';
-    $('verifyBtn').disabled = !c;
+  }
+
+  // Table and bill must be filled before scanning, so the scan is the last step.
+  function detailsReady() {
+    $('payErr').textContent = '';
+    return $('payForm').reportValidity();
   }
 
   function stopScan() {
@@ -159,9 +164,9 @@ input:focus{outline:none;border-color:var(--or)}
     $('scanBox').style.display = 'none';
   }
 
-  $('scanBtn').onclick = async () => {
-    $('payErr').textContent = '';
-    setCaptured(null);
+  async function startScan() {
+    if (busy || !detailsReady()) return;
+    captured = null; status(''); $('retryBtn').hidden = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     } catch {
@@ -186,20 +191,21 @@ input:focus{outline:none;border-color:var(--or)}
       setTimeout(tick, 150);
     };
     tick();
-  };
+  }
+  $('scanBtn').onclick = startScan;
+  $('payForm').onsubmit = (e) => { e.preventDefault(); startScan(); };
 
   function onQr(text) {
     stopScan();
     if (navigator.vibrate) navigator.vibrate(80);
     if (!/^https:\/\/(mbreciept|apps|mb)\.cbe\.com\.et\//i.test(text)) {
-      setCaptured(null);
       $('payErr').textContent = 'That QR is not a CBE receipt. Only CBE payments are accepted.';
       return;
     }
-    setCaptured({ receiptUrl: text }, '<b>CBE receipt QR found.</b> ' + esc(text));
+    verify({ receiptUrl: text });
   }
 
-  $('photoBtn').onclick = () => $('photo').click();
+  $('photoBtn').onclick = () => { if (!busy && detailsReady()) $('photo').click(); };
   $('photo').onchange = async () => {
     const file = $('photo').files[0];
     $('photo').value = '';
@@ -213,42 +219,47 @@ input:focus{outline:none;border-color:var(--or)}
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
     if (code && code.data) return onQr(code.data);
-    setCaptured({ image: canvas.toDataURL('image/jpeg', 0.85) }, '<b>No QR found in the photo.</b> The photo will be read instead (slower).');
+    verify({ image: canvas.toDataURL('image/jpeg', 0.85) });
   };
 
+  $('retryBtn').onclick = () => { if (captured) verify(captured); };
+
   // ---- Verify ----
-  $('payForm').onsubmit = async (e) => {
-    e.preventDefault();
-    if (!captured) return;
-    $('payErr').textContent = '';
-    const btn = $('verifyBtn');
-    btn.disabled = true; btn.textContent = 'Checking with CBE…';
+  async function verify(c) {
+    if (busy) return;
+    busy = true; captured = c;
+    $('retryBtn').hidden = true;
+    $('scanBtn').disabled = true;
+    status('<b>Receipt found.</b> Checking with CBE…');
     const box = $('result');
+    box.style.display = 'none';
     try {
-      const data = await api('/api/verify', { method: 'POST', body: JSON.stringify({ ...captured, table: $('table').value, bill: $('bill').value }) });
+      const data = await api('/api/verify', { method: 'POST', body: JSON.stringify({ ...c, table: $('table').value, bill: $('bill').value }) });
       const p = data.payment || {};
       if (data.ok) {
         box.className = 'result ok';
         box.innerHTML = `<h2>Verified ✓</h2><div><b>${etb(p.amount_cents)}</b> from ${esc(p.payer_name)}<br>Table ${esc(p.table_no)} · paid ${clock(p.paid_at)} · ${esc(p.reference)}${data.tipCents > 0 ? `<br>Includes ${etb(data.tipCents)} over the bill` : ''}</div>`;
-        $('table').value = ''; $('bill').value = ''; setCaptured(null);
+        $('table').value = ''; $('bill').value = '';
       } else {
         box.className = 'result bad';
         box.innerHTML = `<h2>Not accepted ✕</h2><ul>${(data.reasons || []).map((r) => `<li>${esc(r.message)}</li>`).join('')}</ul>`;
-        setCaptured(null);
       }
-      box.style.display = 'block';
-      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      captured = null;
+      status('');
       loadDay();
     } catch (err) {
+      // Network or service trouble: keep the scan so the waiter can retry without rescanning.
       box.className = 'result warn';
       box.innerHTML = `<h2>Could not check</h2><div>${esc(err.message)}</div>`;
-      box.style.display = 'block';
-      btn.disabled = false;
+      status('');
+      $('retryBtn').hidden = false;
     } finally {
-      btn.textContent = 'Verify payment';
-      btn.disabled = !captured;
+      busy = false;
+      $('scanBtn').disabled = false;
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  };
+  }
 
   // ---- Day list ----
   $('day').onchange = loadDay;

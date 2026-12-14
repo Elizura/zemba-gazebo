@@ -79,6 +79,10 @@ test('verified scan is added to today, second scan of same receipt is a duplicat
   assert.equal(linksRequests[0].init.headers['x-api-key'], 'vk_test');
   assert.equal(sent.url, QR);
   assert.equal(sent.expect.receiverName, 'Zemba Gazebo Plc');
+  assert.equal(data.payment.receipt_json, undefined, 'raw receipt is not sent back to the phone');
+  const stored = await env.DB.prepare('SELECT receipt_url, receipt_json FROM payments WHERE reference = ?').bind('FT26347TEST1').first();
+  assert.equal(stored.receipt_url, QR);
+  assert.equal(JSON.parse(stored.receipt_json).receiverName, 'Zemba Gazebo Plc');
 
   linksResponses.push([200, receiptNow()]);
   data = await (await call('/api/verify', { method: 'POST', token, body: { receiptUrl: QR, table: '9', bill: '600' } })).json();
@@ -139,4 +143,13 @@ test('CORS only for allowed origin', async () => {
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), 'https://elizura.github.io');
   const bad = await worker.fetch(new Request('https://w.example/api/day', { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } }), env);
   assert.equal(bad.headers.get('Access-Control-Allow-Origin'), null);
+});
+
+test('migration adds receipt_json to a database made with the old schema', () => {
+  const db = new DatabaseSync(':memory:');
+  const old = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8').replace(/,\n\s*receipt_json[^\n]*\n/, '\n');
+  db.exec(old);
+  assert.ok(!db.prepare('PRAGMA table_info(payments)').all().some((c) => c.name === 'receipt_json'));
+  db.exec(readFileSync(new URL('../migrations/0001_receipt_json.sql', import.meta.url), 'utf8'));
+  assert.ok(db.prepare('PRAGMA table_info(payments)').all().some((c) => c.name === 'receipt_json'));
 });
