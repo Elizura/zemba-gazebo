@@ -127,8 +127,7 @@
   const money = [
     { h: 'Revenue', r: 1, f: (x) => etb(x.total_cents) },
     { h: 'Verified', r: 1, f: (x) => n(x.verified) },
-    { h: 'Not accepted', r: 1, f: (x) => n(x.rejected) },
-    { h: 'Duplicates', r: 1, f: (x) => n(x.duplicates) },
+    { h: 'Rejected', r: 1, f: (x) => n(x.rejected) },
   ];
 
   async function loadSummary() {

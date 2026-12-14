@@ -1,50 +1,98 @@
-body.admin main{max-width:1180px}
-.narrow{max-width:420px;margin:24px auto}
-.range{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips button,.tabs button{font:inherit;font-size:14px;font-weight:600;padding:8px 12px;border-radius:999px;border:2px solid #5a5450;background:transparent;color:var(--paper);cursor:pointer}
-.chips button.on,.tabs button.on{background:var(--or);border-color:var(--or);color:var(--coal)}
-.dates{display:flex;gap:10px}
-.dates label{display:flex;align-items:center;gap:6px;margin:0}
-.dates input{font-size:15px;padding:7px;width:auto}
-.tiles{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:12px;margin:0 0 14px}
-.tile{background:var(--ash);border-radius:14px;padding:14px 16px}
-.tile .label{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#cfc6ba}
-.tile .num{font-family:Anton,sans-serif;font-size:30px;line-height:1.15;margin-top:4px}
-.tile.hero{background:var(--or);color:var(--coal)}
-.tile.hero .label{color:var(--coal)}
-.tile.hero .big{font-family:Anton,sans-serif;font-size:40px;line-height:1.1}
-.tile.hero .sub{font-size:14px;font-weight:600}
-.tabs{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
-.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
-.filters select,.filters input{width:auto;font-size:15px;padding:8px 10px;flex:0 1 auto}
-.filters input[type=search]{flex:1 1 200px;min-width:160px}
+/* Admin: a plain, quiet dashboard. Light neutrals; orange only for the logo, the primary
+   button and the active tab/range. Overrides the waiter app's styles in app.css. */
+html:has(body.admin),body.admin{
+  --bg:#f5f5f4;--panel:#fff;--line:#e4e4e2;--line2:#d4d4d1;--text:#1c1b1a;--mut:#6b6966;--soft:#f0efed;
+  --or:#e8692b;--okc:#1d7a45;--okbg:#e6f4ea;--badc:#a8321f;--badbg:#fbe9e5;--warnc:#8a5a00;--warnbg:#fdf3dc;
+  background:var(--bg);color:var(--text)
+}
+body.admin{font:15px/1.45 "Work Sans",system-ui,sans-serif}
+body.admin main{max-width:1180px;padding:20px 20px 48px}
+body.admin h1,body.admin h2{font-family:"Work Sans",system-ui,sans-serif;font-weight:600;letter-spacing:0}
+body.admin header{padding:0 0 16px}
+body.admin header h1{font-size:18px}
+body.admin .logo{width:30px;height:30px;font-size:16px;color:#fff}
+body.admin .link{color:var(--mut)}
+body.admin .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 16px}
+body.admin label{color:var(--mut);font-size:13px;font-weight:500}
+body.admin input,body.admin select{height:38px;font-size:14px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:#fff;color:var(--text)}
+body.admin input:focus,body.admin select:focus{outline:2px solid rgba(232,105,43,.25);border-color:var(--or)}
+body.admin select{appearance:none;-webkit-appearance:none;padding-right:32px;cursor:pointer;
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%236b6966' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center}
+body.admin .btn{font-size:15px;font-weight:600;padding:10px 14px;border-radius:8px;background:var(--or);color:#fff;margin-top:14px}
+body.admin .btn.ghost{background:#fff;color:var(--text);border:1px solid var(--line2)}
+body.admin .btn.small{height:38px;padding:0 14px;font-size:14px;margin:0;background:#fff;color:var(--text);border:1px solid var(--line2)}
+body.admin .err{color:var(--badc);font-weight:500}
+body.admin .muted{color:var(--mut)}
+body.admin .banner{background:var(--warnbg);color:var(--warnc);border:1px solid #f1dfb0;font-weight:500;border-radius:8px;padding:10px 12px;margin:0 0 16px}
+
+.narrow{max-width:400px;margin:40px auto}
+
+/* Date range */
+.range{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px!important}
+.chips{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.chips button{font:inherit;font-size:14px;font-weight:500;height:36px;padding:0 14px;border:0;border-right:1px solid var(--line2);background:#fff;color:var(--text);cursor:pointer}
+.chips button:last-child{border-right:0}
+.chips button:hover{background:var(--soft)}
+.chips button.on{background:var(--text);color:#fff}
+.dates{display:flex;gap:12px;align-items:center}
+.dates label{display:flex;align-items:center;gap:8px;margin:0}
+.dates input{width:auto}
+
+/* Totals */
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:0 0 16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;justify-content:flex-start;min-height:88px}
+.tile .label{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .num,.tile .big{font-size:24px;font-weight:600;line-height:1.2;margin-top:6px;font-variant-numeric:tabular-nums}
+.tile .sub{font-size:12px;color:var(--mut);margin-top:2px}
+.tile.hero{border-color:var(--line)}
+.tile.hero .big{color:var(--text)}
+
+/* Tabs: underline style */
+.tabs{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.tabs button{font:inherit;font-size:14px;font-weight:500;padding:10px 12px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:none;color:var(--mut);cursor:pointer}
+.tabs button:hover{color:var(--text)}
+.tabs button.on{color:var(--text);border-bottom-color:var(--or)}
+
+/* Payments list */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}
+.filters select{width:150px;flex:0 0 auto}
+.filters input[type=search]{flex:1 1 220px;width:auto;min-width:160px}
 .tablewrap{overflow-x:auto}
 table.grid{width:100%;border-collapse:collapse;font-size:14px}
-.grid th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#b9b0a5;padding:6px 8px;border-bottom:1px solid #5a5450;white-space:nowrap}
-.grid td{padding:8px;border-bottom:1px solid #4a4542;vertical-align:top}
+.grid th{text-align:left;font-size:12px;font-weight:500;color:var(--mut);padding:8px 12px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.grid td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .grid .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .grid tbody tr.click{cursor:pointer}
-.grid tbody tr.click:hover{background:#45403d}
-.grid tr.rej td{color:#cfc6ba}
-.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
-.badge.ok{background:var(--ok);color:#fff}
-.badge.bad{background:var(--red);color:#fff}
-.badge.dup{background:var(--warn);color:var(--coal)}
-.why{display:block;font-size:12px;color:#b9b0a5;margin-top:2px}
-.pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px}
-.cols h2{font-size:20px;margin:0 0 8px}
-.mt{margin-top:22px!important}
-.sess{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #4a4542;font-size:14px}
-.sess small{display:block;color:#b9b0a5}
-dialog{max-width:640px;width:calc(100% - 24px);background:var(--ash);color:var(--paper);border:0;border-radius:14px;padding:16px 18px}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-.dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:14px}
-.kv dt{color:#b9b0a5}
+.grid tbody tr.click:hover{background:var(--soft)}
+.grid tr.rej td{color:var(--mut)}
+.badge{display:inline-block;font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.badge.ok{background:var(--okbg);color:var(--okc)}
+.badge.bad{background:var(--badbg);color:var(--badc)}
+.badge.dup{background:var(--warnbg);color:var(--warnc)}
+.why{display:block;font-size:12px;color:var(--mut);margin-top:3px;max-width:420px}
+.pager{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:14px;color:var(--mut)}
+
+/* Breakdown, settings, staff access */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px}
+.cols h2{font-size:15px;margin:0 0 8px}
+.cols form input{margin-bottom:12px}
+.mt{margin-top:28px!important}
+.sess{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.sess small{display:block;color:var(--mut)}
+.cols p{margin:6px 0}
+.ok-msg{color:var(--okc);font-weight:500;margin-top:10px}
+.warnText{color:var(--warnc)}
+
+/* Payment detail */
+dialog{max-width:640px;width:calc(100% - 24px);background:#fff;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:18px 20px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+dialog::backdrop{background:rgba(28,27,26,.35)}
+dialog h2{font-family:"Work Sans",system-ui,sans-serif;font-weight:600}
+.dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px}
+.kv dt{color:var(--mut)}
 .kv dd{margin:0;word-break:break-word}
 .kv a{color:var(--or)}
-.ok-msg{color:#9be2b5}
-@media (max-width:820px){.tiles{grid-template-columns:1fr 1fr}.tile.hero{grid-column:1/-1}}
-.warnText{color:var(--warn)}
+
+@media (max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.tile.hero{grid-column:1/-1}}
+.cols>div{min-width:0;overflow-x:auto}
+.cols table.grid th,.cols table.grid td{padding:8px 6px;white-space:nowrap}
