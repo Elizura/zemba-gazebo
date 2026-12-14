@@ -425,3 +425,34 @@ test('links.et 502 "bank has no such receipt" is a rejection, not an outage', as
   assert.equal(data.reasons[0].code, 'not_found');
   assert.equal(env.DB.raw.prepare("SELECT reason_code FROM payments").get().reason_code, 'not_found');
 });
+
+test('photo read on our server: FT number + our account digits goes the fast link path', async () => {
+  env.RECEIVER_ACCOUNT_LAST8 = '10006348';
+  env.OCR = async () => 'TRANSACTION DETAIL\nTransaction ID\nFT26347CH80H\nReceipt ID\nv2-hfHCxOAZqgiEyOolllcu\n';
+  const c = await login();
+  linksResponses.push([200, receiptNow({ reference: 'FT26347CH80H' })]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } })).json();
+  assert.equal(data.ok, true, JSON.stringify(data));
+  assert.equal(linksRequests.length, 1);
+  assert.equal(linksRequests[0].url, 'https://links.et/api/verify', 'never the slow photo endpoint');
+  assert.equal(JSON.parse(linksRequests[0].init.body).url, 'https://apps.cbe.com.et:100/?id=FT26347CH80H10006348');
+});
+
+test('photo read on our server: Receipt ID used when FT digits are not set; misread gets a clear message', async () => {
+  env.OCR = async () => 'Receipt ID v2-hfHCxOAZqgiEyOolllcu';
+  const c = await login();
+  linksResponses.push([502, { ok: false, providerKey: 'cbe', error: 'upstream returned HTTP 500' }]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } })).json();
+  assert.equal(JSON.parse(linksRequests[0].init.body).url, 'https://mbreciept.cbe.com.et/v2-hfHCxOAZqgiEyOolllcu');
+  assert.equal(data.ok, false);
+  assert.match(data.reasons[0].message, /misread/);
+});
+
+test('photo with nothing readable is refused without calling links.et', async () => {
+  env.OCR = async () => 'Hello Elisur Commercial Bank of Ethiopia';
+  const c = await login();
+  const res = await call('/api/verify', { method: 'POST', cookie: c, body: { image: 'data:image/jpeg;base64,AAAA', table: '6', bill: '200' } });
+  assert.equal(res.status, 422);
+  assert.match((await res.json()).error, /View receipt/);
+  assert.equal(linksRequests.length, 0);
+});

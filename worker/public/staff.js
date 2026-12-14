@@ -177,7 +177,7 @@
     busy = true; captured = c;
     $('retryBtn').hidden = true;
     $('scanBtn').disabled = true;
-    status(c.image ? '<b>No QR found, reading the screen…</b> This can take up to a minute. Tip: a QR is much faster.' : '<b>Receipt found.</b> Checking with CBE…');
+    status(c.image ? '<b>No QR found, reading the receipt details…</b>' : '<b>Receipt found.</b> Checking with CBE…');
     const box = $('result');
     box.style.display = 'none';
     try {

@@ -28,6 +28,24 @@ export function cleanReceiptUrl(value) {
   }
 }
 
+/**
+ * Our own text reading of a receipt photo (env.OCR, available on the VPS server).
+ * Returns { ft, v2 } (either may be null), or null if reading is unavailable or failed.
+ */
+async function readIdsFromPhoto(env, imageBase64) {
+  const t0 = Date.now();
+  try {
+    const text = await env.OCR(imageBase64);
+    const ft = (text.match(/\bFT\d{5}[A-Z0-9]{5}\b/) || [])[0] || null;
+    const v2raw = (text.match(/\bv2-[A-Za-z0-9]{10,40}/) || [])[0] || null;
+    log({ call: 'ocr', ms: Date.now() - t0, ft: !!ft, v2: !!v2raw });
+    return { ft, v2: v2raw && V2_ID.test(v2raw) ? v2raw : null };
+  } catch (e) {
+    log({ call: 'ocr', ms: Date.now() - t0, error: String(e?.code || e?.message || e).slice(0, 80) });
+    return null;
+  }
+}
+
 const V2_ID = /^v2-[A-Za-z0-9_-]{6,80}$/;
 const FT_REF = /^FT[A-Z0-9]{8,14}$/;
 
@@ -150,6 +168,7 @@ export async function handleVerify(request, env, cfg, session) {
 
   const expect = { receiverName: cfg.receiverName, amount: billCents / 100 };
   let receiptUrl = null;
+  let readFromPhoto = null; // 'ft' or 'v2' when we read the id from a photo ourselves
   let call;
   try {
     if (body.receiptUrl) {
@@ -160,14 +179,31 @@ export async function handleVerify(request, env, cfg, session) {
       const image = String(body.image).replace(/^data:image\/[a-z+.-]+;base64,/i, '');
       if (image.length > MAX_IMAGE_BASE64) throw new HttpError(413, 'Photo is too large.');
       if (!/^[A-Za-z0-9+/]+=*$/.test(image)) throw new HttpError(400, 'Photo could not be read.');
-      call = await linksCall(env, '/api/verify-image', { images: [{ imageBase64: image }], expect }, await idemKey(session, image, billCents));
-      // A CBE app screen shows only the FT number (no QR, no Receipt ID): links.et can't look
-      // that up alone, but with the restaurant's own account digits it can.
-      const up = call.data?.upstream;
-      const ref = String(call.data?.detected?.reference || '').toUpperCase().replace(/\s+/g, '');
-      if (up && up.attempted === false && up.reason === 'provider_needs_full_url' && FT_REF.test(ref) && cfg.receiverAccountLast8) {
-        receiptUrl = ftReceiptUrl(ref, cfg.receiverAccountLast8);
+      const read = env.OCR ? await readIdsFromPhoto(env, image) : null;
+      if (read && (read.ft && cfg.receiverAccountLast8)) {
+        // FT numbers are read reliably; with our own account digits CBE shows the receipt only
+        // if the money went to (or came from) the restaurant's account.
+        receiptUrl = ftReceiptUrl(read.ft, cfg.receiverAccountLast8);
+        readFromPhoto = 'ft';
         call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
+      } else if (read && read.v2) {
+        receiptUrl = `https://mbreciept.cbe.com.et/${read.v2}`;
+        readFromPhoto = 'v2';
+        call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
+      } else if (read) {
+        throw new HttpError(422, read.ft
+          ? 'The photo shows only the FT number, which is not set up yet. Ask the customer to tap "View receipt" and scan its QR.'
+          : 'Could not find the Receipt ID or FT number in the photo. Ask the customer to tap "View receipt" and scan its QR, or hold the camera closer to the transaction details.');
+      } else {
+        call = await linksCall(env, '/api/verify-image', { images: [{ imageBase64: image }], expect }, await idemKey(session, image, billCents));
+        // A CBE app screen shows only the FT number (no QR, no Receipt ID): links.et can't look
+        // that up alone, but with the restaurant's own account digits it can.
+        const up = call.data?.upstream;
+        const ref = String(call.data?.detected?.reference || '').toUpperCase().replace(/\s+/g, '');
+        if (up && up.attempted === false && up.reason === 'provider_needs_full_url' && FT_REF.test(ref) && cfg.receiverAccountLast8) {
+          receiptUrl = ftReceiptUrl(ref, cfg.receiverAccountLast8);
+          call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
+        }
       }
     } else {
       throw new HttpError(400, 'Scan the receipt QR code or take a photo of the receipt screen.');
@@ -207,6 +243,10 @@ export async function handleVerify(request, env, cfg, session) {
   const ref = result?.receipt?.reference || result?.receipt?.vatReceiptNo || null;
   const already = ref ? await env.DB.prepare("SELECT table_no, created_at FROM payments WHERE reference = ? AND status = 'verified'").bind(ref).first() : null;
   const outcome = evaluate({ result, billCents, scannedAt, config: cfg, alreadyVerified: already });
+  if (!outcome.ok && readFromPhoto === 'v2' && outcome.reasons[0]?.code === 'not_found') {
+    // Receipt IDs mix look-alike letters (0/O, l/I); our reading may be off by one character.
+    outcome.reasons[0].message = 'CBE has no receipt with the Receipt ID read from the photo (it may have been misread). Ask the customer to tap "View receipt" and scan its QR.';
+  }
   const r = outcome.receipt || {};
   const row = {
     created_at: scannedAt.toISOString(),

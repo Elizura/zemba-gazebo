@@ -89,3 +89,13 @@ test('daily backup writes a dated copy and keeps only the newest', () => {
   assert.ok(!existsSync(join(dir, 'zemba-2026-12-01.sqlite')));
   rmSync(dir, { recursive: true, force: true });
 });
+
+test('our own photo reading finds the FT number and Receipt ID in a real CBE screen capture', { skip: !process.env.OCR_SAMPLE && 'set OCR_SAMPLE=path to run' }, async () => {
+  const { ocrImage } = await import('../ocr.js');
+  const { readFileSync } = await import('node:fs');
+  const t0 = Date.now();
+  const text = await ocrImage(readFileSync(process.env.OCR_SAMPLE).toString('base64'));
+  console.log('ocr ms', Date.now() - t0);
+  assert.match(text, /FT26347CH80H/);
+  assert.match(text, /v2-/);
+});
