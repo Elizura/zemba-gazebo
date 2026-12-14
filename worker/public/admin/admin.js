@@ -138,7 +138,7 @@
       $('tTotal').textContent = etb(t.total_cents);
       $('tRange').textContent = s.range.from === s.range.to ? s.range.from : `${s.range.from} to ${s.range.to}`;
       $('tVerified').textContent = n(t.verified);
-      $('tOver').textContent = etb(t.over_cents);
+      $('tOver').textContent = etb(((s.byMethod || []).find((m) => m.method === 'telebirr') || {}).total_cents || 0);
       $('tRejected').textContent = n(t.rejected);
       $('tDup').textContent = n(t.duplicates);
       $('bMethod').innerHTML = table(s.byMethod || [], [{ h: 'Method', f: (x) => esc(METHODS[x.method] || x.method) }, ...money]);
@@ -184,13 +184,13 @@
       $('payRows').innerHTML = d.payments.length ? d.payments.map((x) => {
         let why = '';
         try { why = x.reasons ? JSON.parse(x.reasons).map((r) => r.message).join(' ') : ''; } catch { why = ''; }
-        return `<tr class="click ${x.status === 'verified' ? '' : 'rej'}" data-id="${x.id}"><td>${when(x.created_at)}</td><td>${badge(x)}${why ? `<span class="why">${esc(why)}</span>` : ''}</td><td>${esc(x.waiter_name || '–')}</td><td>${esc(x.table_no)}</td><td class="r">${etb(x.bill_cents)}</td><td class="r">${etb(x.amount_cents)}</td><td>${esc(x.payer_name || '')}</td><td>${esc(x.reference || '')} <span class="muted">${esc(METHODS[x.method] || '')}</span></td></tr>`;
-      }).join('') : '<tr><td colspan="8" class="muted">No scans match.</td></tr>';
+        return `<tr class="click ${x.status === 'verified' ? '' : 'rej'}" data-id="${x.id}"><td>${when(x.created_at)}</td><td>${badge(x)}${why ? `<span class="why">${esc(why)}</span>` : ''}</td><td>${esc(x.waiter_name || '–')}</td><td>${esc(x.table_no)}</td><td class="r">${etb(x.amount_cents)}</td><td>${esc(x.payer_name || '')}</td><td>${esc(x.reference || '')} <span class="muted">${esc(METHODS[x.method] || '')}</span></td></tr>`;
+      }).join('') : '<tr><td colspan="7" class="muted">No scans match.</td></tr>';
       $('pageInfo').textContent = total ? `${offset + 1}–${Math.min(offset + PAGE, total)} of ${n(total)}` : '';
       $('prev').hidden = offset === 0;
       $('next').hidden = offset + PAGE >= total;
     } catch (err) {
-      $('payRows').innerHTML = `<tr><td colspan="8" class="err">${esc(err.message)}</td></tr>`;
+      $('payRows').innerHTML = `<tr><td colspan="7" class="err">${esc(err.message)}</td></tr>`;
     }
   }
   ['fStatus', 'fWaiter', 'fTable'].forEach((id) => { $(id).onchange = () => { offset = 0; loadPayments(); }; });
@@ -214,7 +214,7 @@
       $('dTitle').textContent = `${p.status === 'verified' ? 'Verified' : 'Not accepted'} · Table ${p.table_no}`;
       $('dBody').innerHTML = `<dl class="kv">
         ${row('Scanned', esc(when(p.created_at)))}${row('Waiter', esc(p.waiter_name))}${row('Table', esc(p.table_no))}
-        ${row('Bill', etb(p.bill_cents))}${row('Paid', etb(p.amount_cents))}
+        ${p.bill_cents == null ? '' : row('Bill', etb(p.bill_cents))}${row('Received', etb(p.amount_cents))}
         ${reasons.length ? row('Why not accepted', reasons.map((r) => esc(r.message)).join('<br>')) : ''}
         ${row('Method', esc(METHODS[p.method] || p.method))}${row('Reference', esc(p.reference))}${row('Payer', esc(p.payer_name))}${row('Payer account', esc(p.payer_account))}
         ${row('Paid to', esc(p.receiver_name))}${row('Receiver account', esc(p.receiver_account))}${row('Bank time', esc(when(p.paid_at)))}

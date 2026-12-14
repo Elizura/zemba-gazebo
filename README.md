@@ -30,7 +30,7 @@ worker/
 
 ## How a payment is verified
 
-The waiter types the table and bill, then scans the QR on the customer's CBE or Telebirr receipt. Telebirr is accepted once the admin enters the restaurant's Telebirr account name under **Settings**; its QR holds the transaction number, and the bill is checked against what the restaurant received after Telebirr's fee (`settledAmount`). Only the QR is accepted: if the customer shows the app's "Transaction detail" screen, the waiter asks them to tap **View receipt**, which shows the receipt with its QR. Verification starts by itself. The Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
+The waiter types only the table number, then scans the QR on the customer's CBE or Telebirr receipt. Telebirr is accepted once the admin enters the restaurant's Telebirr account name under **Settings**; its QR holds the transaction number, and the bill is checked against what the restaurant received after Telebirr's fee (`settledAmount`). Only the QR is accepted: if the customer shows the app's "Transaction detail" screen, the waiter asks them to tap **View receipt**, which shows the receipt with its QR. Verification starts by itself. The Worker asks [links.et](https://links.et/docs) to fetch the real receipt from CBE and accepts it only if:
 
 1. Status is COMPLETED, and it is a CBE receipt (other banks are refused).
 2. It was paid to **Zemba Gazebo Plc**, account ending **6348**.

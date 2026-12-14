@@ -27,7 +27,7 @@ export function parseRange(url, cfg) {
 
 const VERIFIED_SUMS = `
   COALESCE(SUM(CASE WHEN status = 'verified' THEN amount_cents END), 0) AS total_cents,
-  COALESCE(SUM(CASE WHEN status = 'verified' THEN bill_cents END), 0) AS bills_cents,
+  COALESCE(SUM(CASE WHEN status = 'verified' AND bill_cents IS NOT NULL THEN amount_cents - bill_cents END), 0) AS over_cents,
   SUM(CASE WHEN status = 'verified' THEN 1 ELSE 0 END) AS verified,
   SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected,
   SUM(CASE WHEN reason_code = 'duplicate' THEN 1 ELSE 0 END) AS duplicates`;
@@ -47,7 +47,7 @@ async function summary(env, range) {
   ]);
   return {
     range,
-    totals: { ...totals, verified: totals?.verified || 0, rejected: totals?.rejected || 0, duplicates: totals?.duplicates || 0, over_cents: (totals?.total_cents || 0) - (totals?.bills_cents || 0) },
+    totals: { ...totals, verified: totals?.verified || 0, rejected: totals?.rejected || 0, duplicates: totals?.duplicates || 0, over_cents: totals?.over_cents || 0 },
     byDay: byDay.results,
     byWaiter: byWaiter.results,
     byTable: byTable.results,

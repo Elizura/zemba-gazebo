@@ -180,8 +180,9 @@ export async function handleVerify(request, env, cfg, session) {
   if ((await hit(env.DB, `scan-day:${day}`, 86400)) > SCANS_PER_DAY) throw new HttpError(429, 'Daily scan limit reached. Tell the manager.');
 
   const body = await readJson(request);
-  const billCents = toCents(body.bill);
-  if (billCents == null || billCents <= 0 || billCents > MAX_BILL_CENTS) throw new HttpError(400, 'Enter the bill amount.');
+  // Waiters type only the table number. A bill amount is optional (older phones may still send one).
+  const billCents = body.bill == null || body.bill === '' ? null : toCents(body.bill);
+  if (billCents !== null && (billCents == null || billCents <= 0 || billCents > MAX_BILL_CENTS)) throw new HttpError(400, 'The bill amount is not a valid number.');
   const tableNo = cleanTable(body.table);
   if (!tableNo) throw new HttpError(400, 'Enter the table number (letters and numbers, up to 20).');
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) || null : null;
@@ -193,11 +194,11 @@ export async function handleVerify(request, env, cfg, session) {
     receiptUrl = cleanReceiptUrl(body.receiptUrl);
     const telebirrRef = receiptUrl ? null : telebirrRefFromUrl(body.receiptUrl) || telebirrRefFromQr(body.qr);
     if (receiptUrl) {
-      const expect = { receiverName: cfg.receiverName, amount: billCents / 100 };
+      const expect = { receiverName: cfg.receiverName, ...(billCents != null && { amount: billCents / 100 }) };
       call = await linksCall(env, '/api/verify', { url: receiptUrl, expect }, await idemKey(session, receiptUrl, billCents));
     } else if (telebirrRef) {
       if (!cfg.telebirrName) throw new HttpError(400, 'Telebirr is not set up yet. Ask the manager to add the Telebirr account name on the admin page.');
-      const expect = { receiverName: cfg.telebirrName, amount: billCents / 100 };
+      const expect = { receiverName: cfg.telebirrName, ...(billCents != null && { amount: billCents / 100 }) };
       call = await linksCall(env, '/api/verify', { reference: telebirrRef, expect }, await idemKey(session, 'telebirr:' + telebirrRef, billCents));
     } else {
       throw new HttpError(400, body.receiptUrl || body.qr

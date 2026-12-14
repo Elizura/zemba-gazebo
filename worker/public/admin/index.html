@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b3">
-<link rel="stylesheet" href="/admin/admin.css?v=b3">
+<link rel="stylesheet" href="/app.css?v=b4">
+<link rel="stylesheet" href="/admin/admin.css?v=b4">
 </head>
 <body class="admin">
 <main>
@@ -48,7 +48,7 @@
     <div class="tiles">
       <div class="tile hero"><div class="label">Verified revenue</div><div class="big" id="tTotal">–</div><div class="sub" id="tRange"></div></div>
       <div class="tile"><div class="label">Verified payments</div><div class="num" id="tVerified">–</div></div>
-      <div class="tile"><div class="label">Paid over bills</div><div class="num" id="tOver">–</div></div>
+      <div class="tile"><div class="label">Via Telebirr</div><div class="num" id="tOver">–</div></div>
       <div class="tile"><div class="label">Not accepted</div><div class="num" id="tRejected">–</div></div>
       <div class="tile"><div class="label">Duplicate attempts</div><div class="num" id="tDup">–</div></div>
     </div>
@@ -76,7 +76,7 @@
       </div>
       <div class="tablewrap">
         <table class="grid">
-          <thead><tr><th>Time</th><th>Status</th><th>Waiter</th><th>Table</th><th class="r">Bill</th><th class="r">Paid</th><th>Payer</th><th>FT reference</th></tr></thead>
+          <thead><tr><th>Time</th><th>Status</th><th>Waiter</th><th>Table</th><th class="r">Received</th><th>Payer</th><th>Reference</th></tr></thead>
           <tbody id="payRows"></tbody>
         </table>
       </div>
@@ -158,6 +158,6 @@
   <div id="dBody"></div>
 </dialog>
 
-<script src="/admin/admin.js?v=b3"></script>
+<script src="/admin/admin.js?v=b4"></script>
 </body>
 </html>

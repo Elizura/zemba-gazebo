@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b3">
+<link rel="stylesheet" href="/app.css?v=b4">
 </head>
 <body>
 <main>
@@ -40,10 +40,7 @@
     <div class="result" id="result"></div>
 
     <form class="card" id="payForm" autocomplete="off">
-      <div class="row">
-        <div><label for="table">Table</label><input id="table" inputmode="text" maxlength="20" required></div>
-        <div><label for="bill">Bill (ETB)</label><input id="bill" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></div>
-      </div>
+      <label for="table">Table</label><input id="table" inputmode="text" maxlength="20" required>
       <button class="btn ghost" type="button" id="scanBtn">Scan receipt QR</button>
       <p class="muted">The customer shows the receipt QR: in the CBE app tap <b>View receipt</b> (the big QR, or the one at the bottom); in Telebirr, the QR on the transaction receipt.</p>
       <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="hint" id="scanHint">Point at the receipt QR</div></div>
@@ -59,7 +56,7 @@
     </div>
   </section>
 </main>
-<script src="/jsQR.js?v=b3"></script>
-<script src="/staff.js?v=b3"></script>
+<script src="/jsQR.js?v=b4"></script>
+<script src="/staff.js?v=b4"></script>
 </body>
 </html>

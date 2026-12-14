@@ -1,4 +1,4 @@
-// Waiter tool: log in, fill table + bill, scan the CBE or Telebirr receipt QR; verification starts by itself.
+// Waiter tool: log in, type the table number, scan the CBE or Telebirr receipt QR; verification starts by itself.
 (() => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,7 +57,7 @@
     $('got').innerHTML = text || '';
   }
 
-  // Table and bill must be filled before scanning, so the scan is the last step.
+  // The table number must be filled before scanning, so the scan is the last step.
   function detailsReady() {
     $('payErr').textContent = '';
     return $('payForm').reportValidity();
@@ -125,12 +125,12 @@
     const box = $('result');
     box.style.display = 'none';
     try {
-      const data = await api('/api/verify', { method: 'POST', body: JSON.stringify({ ...c, table: $('table').value, bill: $('bill').value }) });
+      const data = await api('/api/verify', { method: 'POST', body: JSON.stringify({ ...c, table: $('table').value }) });
       const p = data.payment || {};
       if (data.ok) {
         box.className = 'result ok';
-        box.innerHTML = `<h2>Verified ✓</h2><div><b>${etb(p.amount_cents)}</b> from ${esc(p.payer_name)}<br>Table ${esc(p.table_no)} · paid ${clock(p.paid_at)} · ${esc(p.reference)}${data.tipCents > 0 ? `<br>Includes ${etb(data.tipCents)} over the bill` : ''}</div>`;
-        $('table').value = ''; $('bill').value = '';
+        box.innerHTML = `<h2>Verified ✓</h2><div><b>${etb(p.amount_cents)}</b> from ${esc(p.payer_name)}<br>Table ${esc(p.table_no)} · paid ${clock(p.paid_at)} · ${esc(p.reference)}</div>`;
+        $('table').value = '';
       } else {
         box.className = 'result bad';
         box.innerHTML = `<h2>Not accepted ✕</h2><ul>${(data.reasons || []).map((r) => `<li>${esc(r.message)}</li>`).join('')}</ul>`;

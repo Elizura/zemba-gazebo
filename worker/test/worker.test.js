@@ -540,3 +540,17 @@ test('Telebirr server dropping the request is "try again", not a rejection', asy
   assert.match((await res.json()).error, /Try again/);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM payments').get().n, 0);
 });
+
+test('waiters type only the table number: no bill, whatever was received is recorded', async () => {
+  const c = await login();
+  linksResponses.push([200, receiptNow({ transferredAmount: 480 })]);
+  const data = await (await call('/api/verify', { method: 'POST', cookie: c, body: { receiptUrl: QR, table: '7' } })).json();
+  assert.equal(data.ok, true, JSON.stringify(data));
+  assert.equal(data.payment.amount_cents, 48000);
+  assert.equal(data.payment.bill_cents, null);
+  assert.equal(JSON.parse(linksRequests[0].init.body).expect.amount, undefined);
+  const admin = await adminLogin();
+  const s = await (await call('/api/admin/summary', { cookie: admin })).json();
+  assert.equal(s.totals.total_cents, 48000);
+  assert.equal(s.totals.over_cents, 0);
+});
