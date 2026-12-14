@@ -16,7 +16,7 @@
   let today = null;
   let offset = 0;
   let total = 0;
-  let tab = 'payments';
+  let tab = 'breakdown';
 
   async function api(path, opts = {}) {
     let res;

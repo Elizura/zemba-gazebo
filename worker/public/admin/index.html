@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=b9">
-<link rel="stylesheet" href="/admin/admin.css?v=b9">
+<link rel="stylesheet" href="/app.css?v=b10">
+<link rel="stylesheet" href="/admin/admin.css?v=b10">
 </head>
 <body class="admin">
 <main>
@@ -54,14 +54,14 @@
     </div>
 
     <nav class="tabs" id="tabs">
-      <button type="button" data-tab="payments" class="on">Payments</button>
-      <button type="button" data-tab="breakdown">Breakdown</button>
+      <button type="button" data-tab="breakdown" class="on">Breakdown</button>
+      <button type="button" data-tab="payments">Payments</button>
       <button type="button" data-tab="settings">Settings</button>
       <button type="button" data-tab="access">Staff access</button>
       <button type="button" data-tab="activity">Activity</button>
     </nav>
 
-    <section class="card tab" id="tab-payments">
+    <section class="card tab" id="tab-payments" hidden>
       <div class="filters">
         <select id="fStatus" aria-label="Status">
           <option value="">All scans</option>
@@ -82,7 +82,7 @@
       <div class="pager"><button class="link" id="prev" type="button">← Newer</button><span id="pageInfo" class="muted"></span><button class="link" id="next" type="button">Older →</button></div>
     </section>
 
-    <section class="card tab" id="tab-breakdown" hidden>
+    <section class="card tab" id="tab-breakdown">
       <div class="cols">
         <div><h2>By payment method</h2><div id="bMethod"></div></div>
         <div><h2>By day</h2><div id="bDay"></div></div>
@@ -153,6 +153,6 @@
   <div id="dBody"></div>
 </dialog>
 
-<script src="/admin/admin.js?v=b9"></script>
+<script src="/admin/admin.js?v=b10"></script>
 </body>
 </html>

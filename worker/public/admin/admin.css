@@ -96,3 +96,6 @@ dialog h2{font-family:"Work Sans",system-ui,sans-serif;font-weight:600}
 @media (max-width:900px){.tiles{grid-template-columns:repeat(2,1fr)}.tile.hero{grid-column:1/-1}}
 .cols>div{min-width:0;overflow-x:auto}
 .cols table.grid th,.cols table.grid td{padding:8px 6px;white-space:nowrap}
+/* Quiet focus: no default blue ring on click, a soft orange one for keyboard users. */
+body.admin button:focus{outline:none}
+body.admin button:focus-visible,body.admin a:focus-visible{outline:2px solid rgba(232,105,43,.45);outline-offset:2px;border-radius:6px}
