@@ -105,9 +105,21 @@ nav .brand{white-space:nowrap}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 14px;margin-bottom:20px;scrollbar-width:thin;border-bottom:1px solid var(--ash)}
 .tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--ash);background:transparent;color:var(--paper);font:600 15px "Work Sans",sans-serif;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.grid{columns:2 380px;column-gap:56px}
-.sec{break-inside:avoid;margin-bottom:40px}
-.sec h3{color:var(--paper);font-size:26px;display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.board{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+.secs{display:flex;flex-direction:column;gap:2px;position:sticky;top:84px}
+.secs button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:transparent;color:var(--paper);font:600 16px "Work Sans",sans-serif;text-align:left;cursor:pointer}
+.secs button i{font-style:normal;font-weight:500;font-size:13px;color:var(--mut)}
+.secs button:hover{background:var(--coal2)}
+.secs button[aria-pressed=true]{background:var(--coal2);box-shadow:inset 4px 0 0 var(--or);color:#fff}
+.secs[hidden]{display:none}
+.secs[hidden]+.panel{grid-column:1/-1}
+.panel{background:var(--coal2);border:2px solid var(--ash);border-radius:20px;padding:clamp(18px,2.6vw,30px);min-height:320px}
+.panel .cols{columns:2 280px;column-gap:44px}
+.panel .cols .row{break-inside:avoid}
+.sec{margin-bottom:28px}
+.sec:last-child{margin-bottom:0}
+@media(max-width:760px){.board{grid-template-columns:1fr;gap:14px}.secs{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.secs button{flex:none;border:2px solid var(--ash);border-radius:999px;padding:6px 14px;font-size:15px}.secs button[aria-pressed=true]{box-shadow:none;border-color:var(--or)}}
+.sec h3{color:var(--paper);font-size:30px;display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
 .sec h3 i{font-style:normal;font-family:"Work Sans",sans-serif;font-size:14px;font-weight:500;color:var(--mut)}
 .sec .note{color:var(--mut);font-size:14px;margin:0 0 6px}
 .row{display:flex;align-items:baseline;gap:10px;padding:7px 0}
@@ -254,7 +266,10 @@ footer svg{width:48px;height:48px}
       <li><button type="button" data-sec="Mojito"><img src="photos/ginger-mojito-360.webp" width="360" height="640" loading="lazy" alt=""><span>Ginger mojito<small>Mojito</small></span></button></li>
     </ul>
     <div class="tabs" role="group" aria-label="Menu sections" id="tabs"></div>
-    <div class="grid" id="list"></div>
+    <div class="board">
+      <div class="secs" id="secs" role="group" aria-label="Sections"></div>
+      <div class="panel" id="list" aria-live="polite"></div>
+    </div>
     <div class="allergy"><span><b>Food allergy?</b> Please tell us before you order.</span><span>For delivery call <b>0904 092 009</b></span></div>
   </div>
 </section>
@@ -335,31 +350,47 @@ const M=[
  {s:"Extras",g:"Extras",i:[["Enjera",60],["Bread",40],["Egg",50],["Parmesan",100],["Ayib",100],["Tuna",350],["Mayonnaise",50]]},
  {s:"Takeaway",g:"Extras",i:[["Pizza box",75],["Burger box",65],["Takeaway box",65],["Foil",50],["Juice cup",30],["Hot cup",20]]}
 ];
-const tabs=["All","Food","Drinks","Hot drinks","Extras"];
+const tabs=["Food","Drinks","Hot drinks","Extras"];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=p=>p==null?null:typeof p==="number"?p.toLocaleString("en-US"):p;
-let cur="All";
-try{cur=localStorage.getItem("zg-tab")||"All"}catch(e){}
-if(!tabs.includes(cur))cur="All";
-const tabEl=document.getElementById("tabs"),list=document.getElementById("list"),q=document.getElementById("q");
 const hl=(t,w)=>{const e=esc(t);if(!w)return e;const i=t.toLowerCase().indexOf(w);if(i<0)return e;return esc(t.slice(0,i))+"<mark>"+esc(t.slice(i,i+w.length))+"</mark>"+esc(t.slice(i+w.length))};
+let cur="Food",sec=null;
+try{cur=localStorage.getItem("zg-tab")||"Food"}catch(e){}
+if(!tabs.includes(cur))cur="Food";
+const tabEl=document.getElementById("tabs"),secEl=document.getElementById("secs"),list=document.getElementById("list"),q=document.getElementById("q");
+const count=n=>`${n} item${n>1?"s":""}`;
+const rowsHtml=(rows,w)=>rows.map(([n,p,note])=>{
+  const f=fmt(p);
+  return `<div class="row"><span class="x" aria-hidden="true"></span><span class="n">${hl(n,w)}${note?`<small>${esc(note)}</small>`:""}</span><span class="d"></span>${f?`<span class="p">${esc(f)} Birr</span>`:`<span class="p ask">Ask your server</span>`}</div>`}).join("");
 function draw(){
-  tabEl.innerHTML=tabs.map(t=>`<button type="button" aria-pressed="${t===cur}" data-t="${t}">${t}</button>`).join("");
   const w=q.value.trim().toLowerCase();
-  const out=M.filter(s=>cur==="All"||s.g===cur).map(s=>{
-    const hit=w&&s.s.toLowerCase().includes(w);
-    const rows=s.i.filter(([n,,note])=>!w||hit||n.toLowerCase().includes(w)||(note||"").toLowerCase().includes(w));
-    if(!rows.length)return"";
-    return `<div class="sec"><h3>${esc(s.s)}<i>${rows.length} item${rows.length>1?"s":""}</i></h3>`+rows.map(([n,p,note])=>{
-      const f=fmt(p);
-      return `<div class="row"><span class="x" aria-hidden="true"></span><span class="n">${hl(n,w)}${note?`<small>${esc(note)}</small>`:""}</span><span class="d"></span>${f?`<span class="p">${esc(f)} Birr</span>`:`<span class="p ask">Ask your server</span>`}</div>`}).join("")+`</div>`;
-  }).join("");
-  list.innerHTML=out||`<p class="empty">Nothing on the menu matches “${esc(q.value)}”. Try another word, or call 0904 092 009.</p>`;
+  tabEl.innerHTML=tabs.map(t=>`<button type="button" aria-pressed="${!w&&t===cur}" data-t="${t}">${t}</button>`).join("");
+  if(w){
+    secEl.innerHTML="";secEl.hidden=true;
+    const out=M.map(s=>{
+      const hit=s.s.toLowerCase().includes(w);
+      const rows=s.i.filter(([n,,note])=>hit||n.toLowerCase().includes(w)||(note||"").toLowerCase().includes(w));
+      return rows.length?`<div class="sec"><h3>${esc(s.s)}<i>${count(rows.length)}</i></h3><div class="cols">${rowsHtml(rows,w)}</div></div>`:"";
+    }).join("");
+    list.innerHTML=out||`<p class="empty">Nothing on the menu matches “${esc(q.value)}”. Try another word, or call 0904 092 009.</p>`;
+    return;
+  }
+  const secs=M.filter(s=>s.g===cur);
+  if(!secs.some(s=>s.s===sec))sec=secs[0].s;
+  secEl.hidden=secs.length<2;
+  secEl.innerHTML=secs.map(s=>`<button type="button" aria-pressed="${s.s===sec}" data-s="${esc(s.s)}">${esc(s.s)}<i>${s.i.length}</i></button>`).join("");
+  const s=secs.find(x=>x.s===sec);
+  list.innerHTML=`<div class="sec"><h3>${esc(s.s)}<i>${count(s.i.length)}</i></h3><div class="cols">${rowsHtml(s.i,"")}</div></div>`;
+  const on=secEl.querySelector("[aria-pressed=true]");
+  if(on&&secEl.scrollWidth>secEl.clientWidth)secEl.scrollLeft=on.offsetLeft-secEl.offsetLeft-16;
 }
-tabEl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.t;try{localStorage.setItem("zg-tab",cur)}catch(x){}draw()});
+const show=(g,sname)=>{cur=g;sec=sname||null;q.value="";try{localStorage.setItem("zg-tab",cur)}catch(x){}draw()};
+tabEl.addEventListener("click",e=>{const b=e.target.closest("button");if(b)show(b.dataset.t)});
+secEl.addEventListener("click",e=>{const b=e.target.closest("button");if(b){sec=b.dataset.s;draw()}});
 q.addEventListener("input",draw);
-document.querySelectorAll(".dishes button").forEach(b=>b.addEventListener("click",()=>{cur="All";q.value=b.dataset.sec;draw();tabEl.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"})}));
-document.querySelector("[data-tab]").addEventListener("click",()=>{cur="Hot drinks";q.value="";draw()});
+const smooth=()=>matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
+document.querySelectorAll(".dishes button").forEach(b=>b.addEventListener("click",()=>{const s=M.find(x=>x.s===b.dataset.sec);show(s.g,s.s);tabEl.scrollIntoView({behavior:smooth(),block:"start"})}));
+document.querySelector("[data-tab]").addEventListener("click",()=>show("Hot drinks"));
 const copy=(txt,id)=>{const el=document.getElementById(id);navigator.clipboard?.writeText(txt).then(()=>{el.textContent="Copied"},()=>{el.textContent=txt}).catch(()=>{el.textContent=txt});setTimeout(()=>{el.textContent=""},2500)};
 document.getElementById("copyPhone").addEventListener("click",()=>copy("0904092009","cp1"));
 document.getElementById("copyCode").addEventListener("click",()=>copy("2V96+PJ8 Addis Ababa","cp2"));
