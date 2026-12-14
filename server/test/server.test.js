@@ -3,19 +3,24 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import http from 'node:http';
+import { mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, buildEnv } from '../server.js';
-import { migrate } from '../sqlite-d1.js';
+import { migrate, backup } from '../sqlite-d1.js';
 
 let server, base, db;
+mkdirSync(fileURLToPath(new URL('../../site-test/', import.meta.url)), { recursive: true });
+writeFileSync(fileURLToPath(new URL('../../site-test/index.html', import.meta.url)), '<p>public site</p>');
 before(async () => {
   db = new DatabaseSync(':memory:');
   migrate(db, fileURLToPath(new URL('../../worker/migrations/', import.meta.url)), () => {});
-  server = createServer(buildEnv({ WAITER_PASSWORD: 'tibs123', ADMIN_PASSWORD: 'boss-pass-99', LINKS_API_KEY: 'k' }, db));
+  server = createServer(buildEnv({ WAITER_PASSWORD: 'tibs123', ADMIN_PASSWORD: 'boss-pass-99', LINKS_API_KEY: 'k' }, db), { siteDir: fileURLToPath(new URL('../../site-test', import.meta.url)) });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(() => { server.close(); rmSync(fileURLToPath(new URL('../../site-test/', import.meta.url)), { recursive: true, force: true }); });
 
 // Raw HTTP so the Host header can be set, the way Caddy forwards it.
 function raw(path, { method = 'GET', headers = {}, body } = {}) {
@@ -30,6 +35,14 @@ function raw(path, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 const post = (path, body, headers = {}) => raw(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://staff.example.com', ...headers }, body: JSON.stringify(body) });
+
+test('the public domain gets the website, not the staff app', async () => {
+  const home = await raw('/', { headers: { Host: 'zemba.example.com' } });
+  assert.equal(home.status, 200);
+  assert.match(home.text, /public site/);
+  assert.equal((await raw('/api/me', { headers: { Host: 'www.zemba.example.com' } })).status, 404);
+  assert.equal((await raw('/admin/', { headers: { Host: 'zemba.example.com' } })).status, 404);
+});
 
 test('serves the waiter page and admin page with security headers', async () => {
   const res = await fetch(base + '/');
@@ -67,4 +80,12 @@ test('lockout uses the client IP Caddy reports', async () => {
 test('migrations are recorded and not re-applied', () => {
   const applied = migrate(db, fileURLToPath(new URL('../../worker/migrations/', import.meta.url)), () => {});
   assert.deepEqual(applied, []);
+});
+
+test('daily backup writes a dated copy and keeps only the newest', () => {
+  const dir = join(tmpdir(), 'zemba-backup-test-' + process.pid);
+  for (let d = 1; d <= 4; d++) backup(db, dir, 2, new Date(`2026-12-0${d}T12:00:00Z`));
+  assert.ok(existsSync(join(dir, 'zemba-2026-12-04.sqlite')));
+  assert.ok(!existsSync(join(dir, 'zemba-2026-12-01.sqlite')));
+  rmSync(dir, { recursive: true, force: true });
 });

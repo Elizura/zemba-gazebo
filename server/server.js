@@ -13,7 +13,7 @@ import { join, normalize, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import app from '../worker/src/index.js';
-import { openDatabase, d1, migrate } from './sqlite-d1.js';
+import { openDatabase, d1, migrate, backup } from './sqlite-d1.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(here, '..', 'worker', 'public');
@@ -85,11 +85,33 @@ async function readBody(req) {
   return Buffer.concat(chunks);
 }
 
-export function createServer(env) {
+const SITE_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
+};
+
+/** The staff app answers on staff.* and admin.* (and localhost); any other host gets the public website. */
+export function isAppHost(host) {
+  const h = String(host || '').toLowerCase().replace(/:\d+$/, '');
+  return h.startsWith('staff.') || h.startsWith('admin.') || h === 'localhost' || h === '127.0.0.1' || h.endsWith('.workers.dev');
+}
+
+export function createServer(env, { siteDir = null } = {}) {
+  const site = siteDir ? assetFetcher(siteDir) : null;
   return http.createServer(async (req, res) => {
     try {
       const body = await readBody(req);
-      const response = await app.fetch(toRequest(req, body), env, { waitUntil() {} });
+      const request = toRequest(req, body);
+      let response;
+      if (site && !isAppHost(req.headers.host)) {
+        response = req.method === 'GET' || req.method === 'HEAD' ? await site.fetch(request) : new Response('Method not allowed', { status: 405 });
+        response = new Response(response.body, response);
+        for (const [k, v] of Object.entries(SITE_HEADERS)) response.headers.set(k, v);
+      } else {
+        response = await app.fetch(request, env, { waitUntil() {} });
+      }
       const headers = {};
       response.headers.forEach((v, k) => { headers[k] = k === 'set-cookie' ? response.headers.getSetCookie() : v; });
       res.writeHead(response.status, headers);
@@ -122,12 +144,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   for (const k of ['LINKS_API_KEY', 'WAITER_PASSWORD', 'ADMIN_PASSWORD']) if (!env[k]) console.warn(`warning: ${k} is not set`);
 
   const port = Number(process.env.PORT || 8787);
-  const server = createServer(env);
+  const siteDir = process.env.PUBLIC_SITE_DIR || null;
+  const server = createServer(env, { siteDir });
   server.requestTimeout = 90000;
   server.listen(port, process.env.HOST || '127.0.0.1', () => console.log(`zemba app listening on ${process.env.HOST || '127.0.0.1'}:${port}, db ${dbFile}`));
 
-  // Same housekeeping as the Worker's daily cron.
-  const daily = () => app.scheduled({}, env, { waitUntil: (p) => p.catch((e) => console.error('cleanup failed', e)) });
+  // Same housekeeping as the Worker's daily cron, plus a dated copy of the database.
+  const backupDir = process.env.BACKUP_DIR || join(dirname(dbFile), 'backups');
+  const daily = () => {
+    app.scheduled({}, env, { waitUntil: (p) => p.catch((e) => console.error('cleanup failed', e)) });
+    try { backup(db, backupDir, Number(process.env.BACKUP_KEEP_DAYS || 30)); } catch (e) { console.error('backup failed', e); }
+  };
   setTimeout(daily, 60000);
   setInterval(daily, 24 * 3600000).unref();
 

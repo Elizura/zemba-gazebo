@@ -1,7 +1,7 @@
 // The small part of Cloudflare D1's API the app uses, on top of node:sqlite.
 // Lets the same app code run on a plain server with a local SQLite file.
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function openDatabase(file) {
@@ -54,4 +54,17 @@ export function migrate(db, dir, log = console.log) {
     }
   }
   return applied;
+}
+
+/** Consistent copy of the live database to <dir>/zemba-YYYY-MM-DD.sqlite; keeps the newest `keep`. */
+export function backup(db, dir, keep = 30, now = new Date()) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `zemba-${now.toISOString().slice(0, 10)}.sqlite`);
+  if (!existsSync(file)) {
+    db.prepare('VACUUM INTO ?').run(file);
+    console.log('backup written', file);
+  }
+  const old = readdirSync(dir).filter((f) => /^zemba-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort().reverse().slice(keep);
+  for (const f of old) unlinkSync(join(dir, f));
+  return file;
 }

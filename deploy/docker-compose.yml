@@ -1,0 +1,37 @@
+# Zemba on the VPS, next to TermQuest without touching it.
+# - Own compose project ("zemba"), own container name, own volume.
+# - No published ports: TermQuest's Caddy reaches it over the shared network
+#   below and terminates HTTPS for the Zemba domain (see deploy/Caddy-zemba.txt).
+name: zemba
+services:
+  app:
+    build:
+      context: ..
+    image: zemba-app:latest
+    container_name: zemba-app
+    restart: unless-stopped
+    env_file: ${HOME}/zemba/zemba.env
+    volumes:
+      - zemba-data:/data
+    networks:
+      - edge
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  zemba-data:
+    name: zemba-data
+
+networks:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:-termquest_app}
